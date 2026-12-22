@@ -14,7 +14,6 @@ from cryptography.hazmat.primitives import serialization
 app = Flask(__name__)
 CORS(app)
 
-# ดึงค่าจาก Environment Variables บน Render
 EXNESS_API_KEY = os.environ.get("EXNESS_API_KEY", "").strip()
 EXNESS_API_SECRET = os.environ.get("EXNESS_API_SECRET", "").strip()
 EXNESS_API_HOST = os.environ.get("EXNESS_API_HOST", "https://api.exness.com").rstrip("/")
@@ -24,7 +23,6 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 EMPTY_BODY_HASH = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
 
-# สถานะราคาและแท่งเทียนสดใน Memory
 latest_tick = {"bid": None, "ask": None, "timestamp": 0, "price": None}
 ws_status = {
     "state": "starting",
@@ -33,7 +31,7 @@ ws_status = {
     "discovery_log": [],
 }
 cached_access_point = None
-candle_store = {}  # tf -> list of {timestamp, open, high, low, close, volume}
+candle_store = {}
 alerts_list = []
 
 TF_MS = {
@@ -53,7 +51,6 @@ def b64url_nopad(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 def parse_ts_ms(ts_val) -> int:
-    """แปลง timestamp ทั้งแบบ ISO string และแบบตัวเลข ให้เป็น milliseconds"""
     if ts_val is None:
         return int(time.time() * 1000)
     if isinstance(ts_val, (int, float)):
@@ -69,16 +66,13 @@ def parse_ts_ms(ts_val) -> int:
         return int(time.time() * 1000)
 
 def load_private_key(secret_str: str) -> Ed25519PrivateKey:
-    """รองรับทั้ง PEM, base64url raw 32 bytes, หรือ hex 32 bytes"""
     s = secret_str.strip()
     if "BEGIN PRIVATE KEY" in s:
         return serialization.load_pem_private_key(s.encode("utf-8"), password=None)
     padded = s + "=" * (-len(s) % 4)
     try:
         raw = base64.urlsafe_b64decode(padded)
-        if len(raw) == 32:
-            return Ed25519PrivateKey.from_private_bytes(raw)
-        if len(raw) == 64:
+        if len(raw) in (32, 64):
             return Ed25519PrivateKey.from_private_bytes(raw[:32])
         if b"BEGIN" in raw:
             return serialization.load_pem_private_key(raw, password=None)
@@ -90,7 +84,7 @@ def load_private_key(secret_str: str) -> Ed25519PrivateKey:
             return Ed25519PrivateKey.from_private_bytes(raw[:32])
     except Exception:
         pass
-    raise ValueError("ไม่สามารถแปลง EXNESS_API_SECRET เป็น Ed25519 Private Key ได้")
+    raise ValueError("Invalid EXNESS_API_SECRET")
 
 def sign_headers(method: str, path: str, idempotency_key: str = "", body_hash: str = EMPTY_BODY_HASH) -> dict:
     ts = int(time.time() * 1000)
@@ -105,11 +99,9 @@ def sign_headers(method: str, path: str, idempotency_key: str = "", body_hash: s
     }
     payload_bytes = json.dumps(payload_obj, separators=(",", ":")).encode("utf-8")
     exn_data = b64url_nopad(payload_bytes)
-
     priv_key = load_private_key(EXNESS_API_SECRET)
     signature = priv_key.sign(payload_bytes)
     exn_sign = b64url_nopad(signature)
-
     return {
         "User-Agent": "MT5XAUUSDWeb/1.0",
         "EXN-API-KEY": EXNESS_API_KEY,
@@ -121,15 +113,12 @@ def sign_headers(method: str, path: str, idempotency_key: str = "", body_hash: s
     }
 
 def discover_access_point() -> str:
-    """เรียก GET /v1/trading/access-point?account_id=... และ cache ค่าไว้"""
     global cached_access_point
     if cached_access_point:
         return cached_access_point
-
     ws_status["discovery_log"] = []
     if not EXNESS_API_KEY or not EXNESS_API_SECRET or not EXNESS_ACCOUNT_ID:
         return ""
-
     path = f"/v1/trading/access-point?account_id={EXNESS_ACCOUNT_ID}"
     try:
         headers = sign_headers("GET", path)
@@ -137,10 +126,8 @@ def discover_access_point() -> str:
         entry = f"{path} -> {r.status_code}: {r.text[:300]}"
         ws_status["discovery_log"].append(entry)
         print("Discovery", entry, flush=True)
-
         if r.status_code == 200:
-            j = r.json()
-            ap = j.get("access_point")
+            ap = r.json().get("access_point")
             if ap:
                 ap_url = ap.rstrip("/") if ap.startswith("http") else f"https://{ap.rstrip('/')}"
                 cached_access_point = ap_url
@@ -149,10 +136,7 @@ def discover_access_point() -> str:
         elif r.status_code == 429:
             ws_status["last_error"] = f"discovery 429: {r.headers.get('Retry-After', '300')}s"
     except Exception as e:
-        entry = f"{path} -> ERR: {e}"
-        ws_status["discovery_log"].append(entry)
-        print("Access point discovery error:", entry, flush=True)
-
+        ws_status["discovery_log"].append(f"{path} -> ERR: {e}")
     return ""
 
 def send_telegram(msg: str):
@@ -170,7 +154,7 @@ def send_telegram(msg: str):
 def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
     latest_tick["bid"] = bid
     latest_tick["ask"] = ask
-    latest_tick["price"] = bid  # กราฟ MT5/Exness ใช้ราคา Bid
+    latest_tick["price"] = bid
     latest_tick["timestamp"] = ts_ms
 
     for tf, step in TF_MS.items():
@@ -183,14 +167,7 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
             b["close"] = bid
             b["volume"] += 1
         else:
-            arr.append({
-                "timestamp": bucket,
-                "open": bid,
-                "high": bid,
-                "low": bid,
-                "close": bid,
-                "volume": 1,
-            })
+            arr.append({"timestamp": bucket, "open": bid, "high": bid, "low": bid, "close": bid, "volume": 1})
             if len(arr) > 500:
                 del arr[:-500]
 
@@ -201,7 +178,117 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
         target = float(a.get("price", 0))
         if (cond == "above" and bid >= target) or (cond == "below" and bid <= target):
             a["triggered"] = True
-            txt = f"🔔 XAUUSD (Exness) Alert!\nราคา{'ทะลุขึ้น ≥' if cond == 'above' else 'หลุดลง ≤'} {target:.2f}\nราคาล่าสุด (Bid): {bid:.2f}"
+            txt = f"XAUUSD (Exness) Alert!\nราคา{'ทะลุขึ้น >=' if cond == 'above' else 'หลุดลง <='} {target:.2f}\nราคาล่าสุด (Bid): {bid:.2f}"
             send_telegram(txt)
 
-def exness_ws
+def exness_ws_loop():
+    backoff = 30
+    while True:
+        if not (EXNESS_API_KEY and EXNESS_API_SECRET and EXNESS_ACCOUNT_ID):
+            ws_status["state"] = "missing_env"
+            ws_status["last_error"] = "Missing EXNESS env vars"
+            time.sleep(30)
+            continue
+        try:
+            ws_status["state"] = "discovering_ap"
+            ap_url = discover_access_point()
+            if not ap_url:
+                ws_status["state"] = "discovery_failed"
+                wait_sec = 300 if "429" in ws_status.get("last_error", "") else backoff
+                backoff = min(backoff * 2, 300)
+                time.sleep(wait_sec)
+                continue
+
+            ws_status["access_point"] = ap_url
+            ws_host = ap_url.replace("https://", "wss://").replace("http://", "ws://").rstrip("/")
+            ws_path = f"/v1/server-events/accounts/{EXNESS_ACCOUNT_ID}/ws/ticks"
+            ws_url = f"{ws_host}{ws_path}"
+            headers = sign_headers("GET", ws_path)
+            header_list = [f"{k}: {v}" for k, v in headers.items()]
+
+            def on_open(ws):
+                nonlocal backoff
+                backoff = 30
+                ws_status["state"] = "connected"
+                ws_status["last_error"] = ""
+                sub_msg = {
+                    "id": "ticks-xauusd-1",
+                    "subscribe": {
+                        "event": "ticks",
+                        "instruments": ["XAUUSD"],
+                        "send-last-ticks-on-subscribe": True,
+                    },
+                }
+                ws.send(json.dumps(sub_msg))
+
+            def on_message(ws, message):
+                try:
+                    data = json.loads(message)
+                    tick = data.get("tick") or data.get("data") or data
+                    bid = tick.get("bid") or tick.get("b")
+                    ask = tick.get("ask") or tick.get("a")
+                    ts = tick.get("timestamp") or tick.get("ts")
+                    if bid is not None:
+                        bid_f = float(bid)
+                        ask_f = float(ask) if ask is not None else bid_f
+                        ts_i = parse_ts_ms(ts)
+                        update_candles_and_alerts(bid_f, ask_f, ts_i)
+                except Exception as e:
+                    ws_status["last_error"] = f"parse: {e}"
+
+            def on_error(ws, error):
+                ws_status["state"] = "error"
+                ws_status["last_error"] = str(error)
+
+            def on_close(ws, code, msg):
+                ws_status["state"] = "closed"
+                if not ws_status["last_error"]:
+                    ws_status["last_error"] = f"closed ({code}): {msg}"
+
+            ws_status["state"] = "connecting_ws"
+            ws_app = websocket.WebSocketApp(
+                ws_url,
+                header=header_list,
+                on_open=on_open,
+                on_message=on_message,
+                on_error=on_error,
+                on_close=on_close,
+            )
+            ws_app.run_forever(ping_interval=20, ping_timeout=10)
+        except Exception as e:
+            ws_status["state"] = "exception"
+            ws_status["last_error"] = str(e)
+
+        wait_sec = 300 if "429" in ws_status.get("last_error", "") else backoff
+        backoff = min(backoff * 2, 300)
+        ws_status["last_error"] = f"{ws_status.get('last_error', '')} | retry in {wait_sec}s"
+        time.sleep(wait_sec)
+
+threading.Thread(target=exness_ws_loop, daemon=True).start()
+
+@app.route("/")
+def health():
+    return jsonify({"status": "ok", "source": "exness", "latest_tick": latest_tick, "ws_status": ws_status})
+
+@app.route("/price")
+def get_price():
+    return jsonify({**latest_tick, "ws_status": ws_status})
+
+@app.route("/candles")
+def get_candles():
+    tf = request.args.get("tf", "5min")
+    return jsonify({"tf": tf, "candles": candle_store.get(tf, [])})
+
+@app.route("/alerts", methods=["GET", "POST"])
+def manage_alerts():
+    global alerts_list
+    if request.method == "POST":
+        data = request.get_json(silent=True)
+        if isinstance(data, list):
+            alerts_list = data
+        return jsonify({"ok": True, "count": len(alerts_list)})
+    return jsonify(alerts_list)
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
