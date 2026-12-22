@@ -22,6 +22,7 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 EMPTY_BODY_HASH = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
+MAX_CANDLES = 1000  # เก็บและดึงสูงสุด 1,000 แท่งต่อ Timeframe (ลื่นและไม่หนักเครื่อง)
 
 latest_tick = {"bid": None, "ask": None, "timestamp": 0, "price": None}
 ws_status = {
@@ -152,46 +153,50 @@ def discover_access_point() -> str:
         ws_status["discovery_log"].append(f"{path} -> ERR: {e}")
     return ""
 
-def fetch_exness_history(tf: str, count: int = 300) -> list:
-    """ดึงแท่งเทียนย้อนหลังจาก Exness API /v1/market-data/accounts/{account_id}/candles"""
+def fetch_exness_history(tf: str, count: int = MAX_CANDLES) -> list:
+    """ดึงแท่งเทียนย้อนหลังจาก Exness API พร้อม fallback หากเกินลิมิตบัญชี"""
     ap_url = discover_access_point()
     if not ap_url:
         return []
     exn_tf = TF_TO_EXNESS.get(tf, "M5")
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    path = (
-        f"/v1/market-data/accounts/{EXNESS_ACCOUNT_ID}/candles"
-        f"?instrument=XAUUSD&timeframe={exn_tf}&price_type=bid&from={now_iso}&count=-{count}"
-    )
-    try:
-        headers = sign_headers("GET", path)
-        r = requests.get(f"{ap_url}{path}", headers=headers, timeout=15)
-        if r.status_code != 200:
-            print(f"History {tf} error {r.status_code}: {r.text[:250]}", flush=True)
-            return []
-        raw_candles = r.json().get("candles") or []
-        parsed = []
-        for c in raw_candles:
-            ts_val = c.get("time") or c.get("timestamp") or c.get("open_time")
-            o = c.get("open") or c.get("o")
-            h = c.get("high") or c.get("h")
-            l = c.get("low") or c.get("l")
-            cl = c.get("close") or c.get("c")
-            v = c.get("volume") or c.get("tick_volume") or c.get("v") or 0
-            if ts_val is not None and o is not None and cl is not None:
-                parsed.append({
-                    "timestamp": parse_ts_ms(ts_val),
-                    "open": float(o),
-                    "high": float(h),
-                    "low": float(l),
-                    "close": float(cl),
-                    "volume": float(v),
-                })
-        parsed.sort(key=lambda x: x["timestamp"])
-        return parsed
-    except Exception as e:
-        print(f"History {tf} exception: {e}", flush=True)
-        return []
+
+    for try_count in (count, 500, 300):
+        path = (
+            f"/v1/market-data/accounts/{EXNESS_ACCOUNT_ID}/candles"
+            f"?instrument=XAUUSD&timeframe={exn_tf}&price_type=bid&from={now_iso}&count=-{try_count}"
+        )
+        try:
+            headers = sign_headers("GET", path)
+            r = requests.get(f"{ap_url}{path}", headers=headers, timeout=15)
+            if r.status_code == 200:
+                raw_candles = r.json().get("candles") or []
+                parsed = []
+                for c in raw_candles:
+                    ts_val = c.get("time") or c.get("timestamp") or c.get("open_time")
+                    o = c.get("open") or c.get("o")
+                    h = c.get("high") or c.get("h")
+                    l = c.get("low") or c.get("l")
+                    cl = c.get("close") or c.get("c")
+                    v = c.get("volume") or c.get("tick_volume") or c.get("v") or 0
+                    if ts_val is not None and o is not None and cl is not None:
+                        parsed.append({
+                            "timestamp": parse_ts_ms(ts_val),
+                            "open": float(o),
+                            "high": float(h),
+                            "low": float(l),
+                            "close": float(cl),
+                            "volume": float(v),
+                        })
+                parsed.sort(key=lambda x: x["timestamp"])
+                return parsed
+            print(f"History {tf} (count={try_count}) error {r.status_code}: {r.text[:200]}", flush=True)
+            if r.status_code != 400:
+                break
+        except Exception as e:
+            print(f"History {tf} exception: {e}", flush=True)
+            break
+    return []
 
 def send_telegram(msg: str):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
@@ -222,8 +227,8 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
             b["volume"] += 1
         elif not arr or bucket > arr[-1]["timestamp"]:
             arr.append({"timestamp": bucket, "open": bid, "high": bid, "low": bid, "close": bid, "volume": 1})
-            if len(arr) > 500:
-                del arr[:-500]
+            if len(arr) > MAX_CANDLES:
+                del arr[:-MAX_CANDLES]
 
     for a in alerts_list:
         if a.get("triggered"):
@@ -332,14 +337,13 @@ def get_price():
 def get_candles():
     tf = request.args.get("tf", "5min")
     arr = candle_store.get(tf, [])
-    # ถ้ายังเก็บแท่งใน Memory ไม่ถึง 20 แท่ง ให้ไปดึงประวัติจาก Exness API มาเติมให้เต็ม
-    if len(arr) < 20:
-        hist = fetch_exness_history(tf, count=300)
+    if len(arr) < 50:
+        hist = fetch_exness_history(tf, count=MAX_CANDLES)
         if hist:
             merged = {c["timestamp"]: c for c in hist}
             for live_c in arr:
                 merged[live_c["timestamp"]] = live_c
-            arr = sorted(merged.values(), key=lambda x: x["timestamp"])[-500:]
+            arr = sorted(merged.values(), key=lambda x: x["timestamp"])[-MAX_CANDLES:]
             candle_store[tf] = arr
     return jsonify({"tf": tf, "candles": arr})
 
