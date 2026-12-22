@@ -136,10 +136,10 @@
       background: #131722; border: 1px solid #2a2e39; color: #fff;
       padding: 8px 10px; border-radius: 6px; font-size: 13px;
     }
-    .alert-input { flex: 1; }
+    .alert-input { flex: 1; min-width: 0; }
     .add-alert-btn {
       background: #10b981; border: none; color: #fff; font-weight: 700;
-      padding: 8px 14px; border-radius: 6px; font-size: 13px; cursor: pointer;
+      padding: 8px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; white-space: nowrap;
     }
     .alert-list { display: flex; flex-direction: column; gap: 6px; }
     .alert-row {
@@ -232,7 +232,7 @@
     </div>
   </div>
 
-  <!-- หน้าต่างตั้งค่า Alert -->
+  <!-- หน้าต่างตั้งค่า Alert (รองรับซิงก์ Render Telegram 24 ชม.) -->
   <div class="modal-overlay" id="alertModal" onclick="if(event.target===this) closeModal('alertModal')">
     <div class="modal-box">
       <div class="modal-header">
@@ -240,15 +240,24 @@
         <button class="close-btn" onclick="closeModal('alertModal')">✕</button>
       </div>
       <div class="modal-body">
-        <div style="font-size:11px; color:#9598a1;">*ทำงานขณะเปิดหน้าแอปทิ้งไว้เท่านั้น (มีเสียง + สั่น + แจ้งเตือนบนจอ)</div>
+        <div>
+          <div class="section-title">เชื่อมต่อบอท Telegram 24 ชม. (Render URL)</div>
+          <div style="display:flex; gap:6px; margin-bottom:4px;">
+            <input type="text" class="alert-input" id="renderUrl" placeholder="วางลิงก์ https://xxx.onrender.com" />
+            <button class="add-alert-btn" style="background:#3b82f6;" onclick="saveRenderUrl()">บันทึกลิงก์</button>
+          </div>
+          <div id="syncStatus" style="font-size:11px; color:#9598a1;">*ยังไม่ได้เชื่อมต่อ Render (เตือนเฉพาะในแอป)</div>
+        </div>
+
         <div class="alert-form">
           <select class="alert-select" id="alertCond">
             <option value="above">ทะลุขึ้น ≥</option>
             <option value="below">หลุดลง ≤</option>
           </select>
-          <input type="number" step="0.01" class="alert-input" id="alertPrice" placeholder="เช่น 2650.50" />
+          <input type="number" step="0.01" class="alert-input" id="alertPrice" placeholder="เช่น 3600.50" />
           <button class="add-alert-btn" onclick="addAlert()">เพิ่ม</button>
         </div>
+
         <div class="section-title">รายการแจ้งเตือนที่ตั้งไว้</div>
         <div class="alert-list" id="alertList"></div>
         <button class="clear-btn" onclick="clearAllAlerts()">ลบ Alert ทั้งหมด</button>
@@ -370,10 +379,53 @@
       } catch (e) {}
     }
 
+    // ฟังก์ชันซิงก์ Alert ไปที่ Render.com
+    function getRenderUrl() {
+      return (localStorage.getItem('render_alert_url') || '').replace(/\/+$/, '');
+    }
+
+    function saveRenderUrl() {
+      const url = document.getElementById('renderUrl').value.trim().replace(/\/+$/, '');
+      localStorage.setItem('render_alert_url', url);
+      syncAlertsToRender();
+    }
+
+    async function syncAlertsToRender() {
+      const baseUrl = getRenderUrl();
+      const statusEl = document.getElementById('syncStatus');
+      if (!baseUrl) {
+        if (statusEl) {
+          statusEl.style.color = '#9598a1';
+          statusEl.textContent = '*ยังไม่ได้เชื่อมต่อ Render (เตือนเฉพาะในแอป)';
+        }
+        return;
+      }
+      try {
+        const res = await fetch(`${baseUrl}/alerts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(alerts)
+        });
+        if (res.ok && statusEl) {
+          statusEl.style.color = '#34d399';
+          statusEl.textContent = '✅ ซิงก์เข้า Telegram 24 ชม. เรียบร้อยแล้ว';
+        } else if (statusEl) {
+          statusEl.style.color = '#ef5350';
+          statusEl.textContent = '❌ เซิร์ฟเวอร์ตอบกลับผิดพลาด';
+        }
+      } catch (e) {
+        if (statusEl) {
+          statusEl.style.color = '#ef5350';
+          statusEl.textContent = '❌ ซิงก์ไม่สำเร็จ (เช็กลิงก์ Render)';
+        }
+      }
+    }
+
     // ฟังก์ชันจัดการ Alerts
     function saveAlerts() {
       localStorage.setItem('xau_alerts', JSON.stringify(alerts));
       renderAlerts();
+      syncAlertsToRender();
     }
 
     function addAlert() {
@@ -386,7 +438,6 @@
       document.getElementById('alertPrice').value = '';
       saveAlerts();
 
-      // วาดเส้นประบอกจุด Alert บนกราฟ
       chart.createOverlay({
         name: 'priceLine',
         id,
@@ -591,6 +642,7 @@
           finalData = grouped;
         }
 
+        finalData.sort((a, b) => a.timestamp - b.timestamp);
         chart.applyNewData(finalData);
         lastBar = { ...finalData[finalData.length - 1] };
         document.getElementById('livePrice').textContent = lastBar.close.toFixed(2);
@@ -622,7 +674,6 @@
           priceEl.textContent = price.toFixed(2);
           priceEl.style.color = price >= prevPrice ? '#26a69a' : '#ef5350';
 
-          // ตรวจสอบ Alert ทุกครั้งที่ราคาขยับ
           checkAlerts(price);
 
           if (lastBar && lastBar.timestamp === bucketTs) {
@@ -648,7 +699,12 @@
 
     window.addEventListener('resize', () => chart.resize());
 
+    // โหลดค่าที่เคยบันทึกไว้ตอนเปิดแอป
     renderIndicatorMenus();
+    const savedUrl = getRenderUrl();
+    if (savedUrl && document.getElementById('renderUrl')) {
+      document.getElementById('renderUrl').value = savedUrl;
+    }
     renderAlerts();
     loadHistory(currentTF);
   </script>
