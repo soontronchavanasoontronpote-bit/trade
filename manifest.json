@@ -1,0 +1,15 @@
+{
+  "name": "Gold Live Chart",
+  "short_name": "Gold Live",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0e11",
+  "theme_color": "#0b0e11",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2534/2534204.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
