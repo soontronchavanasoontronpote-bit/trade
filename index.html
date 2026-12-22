@@ -79,17 +79,34 @@
     }
     .mt5-sym-title { font-size: 13px; font-weight: 700; color: #e6e9ef; display: flex; align-items: center; }
     .mt5-ohlc { font-family: monospace; font-size: 10px; color: #9ea6b5; }
-    .mt5-price-badge {
+    .mt5-price-wrap {
       position: absolute;
       top: 6px;
       right: 68px;
       z-index: 5;
       pointer-events: none;
+      text-align: right;
+    }
+    .mt5-price-badge {
       font-size: 16px;
       font-weight: 700;
       color: #2f80ed;
       font-variant-numeric: tabular-nums;
       text-shadow: 0 1px 2px #000;
+      line-height: 1.1;
+    }
+    .mt5-countdown {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fbbf24;
+      font-family: monospace;
+      background: rgba(20, 24, 31, 0.78);
+      border: 1px solid #303744;
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-top: 2px;
+      display: inline-block;
+      font-variant-numeric: tabular-nums;
     }
 
     /* หน้า Quotes แบบ MT5 */
@@ -238,7 +255,10 @@
       <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
     </div>
-    <div class="mt5-price-badge" id="livePrice">---</div>
+    <div class="mt5-price-wrap">
+      <div class="mt5-price-badge" id="livePrice">---</div>
+      <div class="mt5-countdown" id="candleTimer">--:--</div>
+    </div>
     <div id="chart"></div>
   </div>
 
@@ -453,6 +473,23 @@
     const initEma = getIndParams('EMA');
     chart.createIndicator(initEma ? { name: 'EMA', calcParams: initEma } : 'EMA', false, { id: 'candle_pane' });
 
+    // ตัวนับเวลาถอยหลังปิดแท่งเทียน
+    function updateCandleCountdown() {
+      const el = document.getElementById('candleTimer');
+      if (!el) return;
+      const ms = tfToMs(currentTF);
+      const now = Date.now();
+      const remainingMs = ms - (now % ms);
+      const totalSec = Math.floor(remainingMs / 1000);
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      el.textContent = hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+    }
+    setInterval(updateCandleCountdown, 1000);
+    updateCandleCountdown();
+
     // สลับแท็บแบบ MT5
     function switchTab(tab) {
       document.getElementById('page-chart').style.display = tab === 'chart' ? 'block' : 'none';
@@ -579,6 +616,7 @@
       document.getElementById('tfLabel').textContent = label;
       document.getElementById('chartTfTitle').textContent = label;
       currentTF = tf;
+      updateCandleCountdown();
       closeModal('tfModal');
       loadHistory(tf);
     }
