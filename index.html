@@ -292,7 +292,7 @@
         <span class="live-dot" id="liveDot"></span>
         <span>XAUUSD, <span id="chartTfTitle">M5</span></span>
       </div>
-      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v6...</div>
+      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v7...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
     </div>
     <div class="mt5-price-wrap">
@@ -469,7 +469,6 @@
     let drawnIds = [];
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
 
-    // เก็บผลคำนวณ STO & RSI ล่าสุดไว้สำหรับแสดงในกล่อง Crosshair แบบ MT5
     let latestStoData = [];
     let latestRsiData = [];
 
@@ -489,6 +488,11 @@
     }
     function parseTs(s) {
       return Date.parse(s.includes(' ') ? s.replace(' ','T')+'Z' : s+'T00:00:00Z');
+    }
+
+    const chBox = document.getElementById('mt5CrosshairBox');
+    function hideCrosshairBox() {
+      chBox.style.display = 'none';
     }
 
     // MT5 Classic Dark Chart Style (เอาเส้น Grid พื้นหลังออกทั้งหมด)
@@ -592,11 +596,10 @@
       }
     });
 
-    // จับเหตุการณ์ Crosshair เพื่ออัปเดตกล่องข้อมูล Stoch & RSI สไตล์ MT5
-    const chBox = document.getElementById('mt5CrosshairBox');
+    // จับเหตุการณ์ Crosshair เพื่ออัปเดต/ซ่อนกล่องข้อมูล Stoch & RSI สไตล์ MT5
     chart.subscribeAction('onCrosshairChange', (data) => {
-      if (!data || data.dataIndex === undefined || !data.kLineData) {
-        chBox.style.display = 'none';
+      if (!data || !data.paneId || data.dataIndex === undefined || !data.kLineData || data.x === undefined || data.y === undefined) {
+        hideCrosshairBox();
         return;
       }
       const idx = data.dataIndex;
@@ -613,12 +616,12 @@
       const boxW = chBox.offsetWidth || 160;
       const boxH = chBox.offsetHeight || 68;
 
-      let left = (data.x !== undefined ? data.x : 80) - boxW - 14;
-      if (left < 8) left = (data.x !== undefined ? data.x : 80) + 14;
+      let left = data.x - boxW - 14;
+      if (left < 8) left = data.x + 14;
       if (left + boxW > wrapW - 72) left = wrapW - boxW - 78;
 
-      let top = (data.y !== undefined ? data.y : 120) - boxH - 12;
-      if (top < 52) top = (data.y !== undefined ? data.y : 120) + 16;
+      let top = data.y - boxH - 12;
+      if (top < 52) top = data.y + 16;
 
       chBox.style.left = left + 'px';
       chBox.style.top = top + 'px';
@@ -648,6 +651,7 @@
 
     const dragZone = document.getElementById('yAxisDragZone');
     dragZone.addEventListener('touchstart', (e) => {
+      hideCrosshairBox();
       if (e.touches.length !== 1) return;
       const now = Date.now();
       if (now - lastTapTime < 300) {
@@ -679,6 +683,7 @@
     dragZone.addEventListener('touchcancel', () => { isDraggingY = false; dragZone.classList.remove('dragging'); });
 
     dragZone.addEventListener('mousedown', (e) => {
+      hideCrosshairBox();
       isDraggingY = true;
       dragStartY = e.clientY;
       startGapTop = gapTop;
@@ -697,7 +702,7 @@
       if (isDraggingY) { isDraggingY = false; dragZone.classList.remove('dragging'); }
     });
 
-    // Free Movement
+    // Free Movement & ซ่อนกล่อง Crosshair ทันทีเมื่อยกนิ้ว
     let isPanningY = false;
     let panStartY = 0;
     let panStartTop = 0.2;
@@ -722,8 +727,15 @@
       applyGap();
     }, { passive: true });
 
-    chartEl.addEventListener('touchend', () => { isPanningY = false; });
-    chartEl.addEventListener('touchcancel', () => { isPanningY = false; });
+    chartEl.addEventListener('touchend', () => {
+      isPanningY = false;
+      hideCrosshairBox();
+    });
+    chartEl.addEventListener('touchcancel', () => {
+      isPanningY = false;
+      hideCrosshairBox();
+    });
+    chartEl.addEventListener('mouseleave', hideCrosshairBox);
 
     // เปิดใช้งานอัตโนมัติเฉพาะ STO (9,3,3) และ RSI (14) พร้อมเปิด dragEnabled: true ให้ลากปรับขนาดกรอบได้
     const stoParams = getIndParams('STO') || [9, 3, 3];
@@ -759,6 +771,7 @@
 
     // สลับแท็บแบบ MT5
     function switchTab(tab) {
+      hideCrosshairBox();
       document.getElementById('page-chart').style.display = tab === 'chart' ? 'block' : 'none';
       document.getElementById('page-quotes').classList.toggle('active', tab === 'quotes');
       document.getElementById('page-alerts').classList.toggle('active', tab === 'alerts');
@@ -770,6 +783,7 @@
 
     // วาดเส้น & ลบเส้น
     function startDraw(name) {
+      hideCrosshairBox();
       const id = 'draw_' + Date.now();
       chart.createOverlay({ name, id });
       drawnIds.push(id);
@@ -875,9 +889,10 @@
       renderIndMenus(); closeModal('indModal');
     }
 
-    function openModal(id) { document.getElementById(id).classList.add('show'); }
+    function openModal(id) { hideCrosshairBox(); document.getElementById(id).classList.add('show'); }
     function closeModal(id) { document.getElementById(id).classList.remove('show'); }
     function pickTF(tf, label, el) {
+      hideCrosshairBox();
       document.querySelectorAll('#tfModal .tile').forEach(t => t.classList.remove('active'));
       el.classList.add('active');
       document.getElementById('tfLabel').textContent = label;
