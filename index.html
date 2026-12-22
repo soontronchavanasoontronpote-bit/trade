@@ -70,6 +70,25 @@
     .chart-wrap { position: relative; flex: 1; width: 100%; min-height: 0; background: #000000; }
     #chart { width: 100%; height: 100%; touch-action: none; }
 
+    /* กล่องข้อมูล Stoch & RSI แบบลอยตาม Crosshair (สไตล์ MT5) */
+    #mt5CrosshairBox {
+      display: none;
+      position: absolute;
+      z-index: 30;
+      pointer-events: none;
+      background: rgba(0, 0, 0, 0.92);
+      border: 1px solid #d1d4dc;
+      padding: 6px 8px;
+      font-family: monospace;
+      font-size: 12px;
+      line-height: 1.4;
+      color: #ffffff;
+      min-width: 158px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+    }
+    .ch-row { display: flex; justify-content: space-between; gap: 10px; }
+    .ch-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+
     /* พื้นที่ลากนิ้วย่อ-ขยายกราฟบนแถบราคาด้านขวา (Y-Axis Drag Zone) */
     #yAxisDragZone {
       position: absolute;
@@ -273,13 +292,21 @@
         <span class="live-dot" id="liveDot"></span>
         <span>XAUUSD, <span id="chartTfTitle">M5</span></span>
       </div>
-      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v5...</div>
+      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v6...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
     </div>
     <div class="mt5-price-wrap">
       <div class="mt5-price-badge" id="livePrice">---</div>
       <div class="mt5-countdown" id="candleTimer">--:--</div>
     </div>
+
+    <!-- กล่องแสดงค่า Stoch & RSI แบบลอยตามเส้น Crosshair (สไตล์ MT5) -->
+    <div id="mt5CrosshairBox">
+      <div class="ch-row"><span>Stoch(9,3,3):</span><span class="ch-val" id="chStoK">--</span></div>
+      <div class="ch-row"><span>Signal:</span><span class="ch-val" id="chStoD">--</span></div>
+      <div class="ch-row"><span>RSI(14):</span><span class="ch-val" id="chRsi">--</span></div>
+    </div>
+
     <!-- พื้นที่แตะลากนิ้วขึ้น-ลง บนแถบราคาเพื่อย่อ/ขยายกราฟ (Double Tap รีเซ็ต) -->
     <div id="yAxisDragZone" title="ลากขึ้น-ลงเพื่อย่อ/ขยายกราฟ • แตะ 2 ครั้งเพื่อรีเซ็ต"></div>
     <div id="chart"></div>
@@ -442,9 +469,12 @@
     let drawnIds = [];
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
 
+    // เก็บผลคำนวณ STO & RSI ล่าสุดไว้สำหรับแสดงในกล่อง Crosshair แบบ MT5
+    let latestStoData = [];
+    let latestRsiData = [];
+
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
     const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'RSI', 'KDJ', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
-    // เอา EMA ออกจากค่าเริ่มต้นตอนเปิดแอป
     const activeMainInds = new Set();
     const activeSubInds = new Map();
     const savedParams = JSON.parse(localStorage.getItem('ind_params') || '{}');
@@ -492,6 +522,108 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
+    // 1) ลงทะเบียน Stochastic (9, 3, 3) พร้อมเส้นระดับ 80 / 20
+    klinecharts.registerIndicator({
+      name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
+      minValue: 0, maxValue: 100,
+      figures: [
+        { key: 'k', title: '%K: ', type: 'line', styles: () => ({ color: '#2f80ed', size: 1.5 }) },
+        { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) },
+        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
+        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
+      ],
+      calc: (dataList, indicator) => {
+        const [kLen, kSmooth, dSmooth] = indicator.calcParams;
+        const rawK = dataList.map((d, i) => {
+          if (i < kLen - 1) return null;
+          let lo = Infinity, hi = -Infinity;
+          for (let j = i - kLen + 1; j <= i; j++) { lo = Math.min(lo, dataList[j].low); hi = Math.max(hi, dataList[j].high); }
+          return hi === lo ? 50 : ((d.close - lo) / (hi - lo)) * 100;
+        });
+        const sma = (arr, p) => arr.map((_, i) => {
+          if (i < p - 1) return null;
+          let s = 0, c = 0;
+          for (let j = i - p + 1; j <= i; j++) if (arr[j] !== null) { s += arr[j]; c++; }
+          return c === p ? s / p : null;
+        });
+        const sk = sma(rawK, kSmooth), sd = sma(sk, dSmooth);
+        const res = dataList.map((_, i) => ({ k: sk[i] ?? undefined, d: sd[i] ?? undefined, ob: 80, os: 20 }));
+        latestStoData = res;
+        return res;
+      }
+    });
+
+    // 2) ลงทะเบียน RSI (14) พร้อมเส้นระดับ 70 / 30
+    klinecharts.registerIndicator({
+      name: 'RSI', shortName: 'RSI', calcParams: [14],
+      minValue: 0, maxValue: 100,
+      figures: [
+        { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) },
+        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
+        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
+      ],
+      calc: (dataList, indicator) => {
+        const period = indicator.calcParams[0] || 14;
+        const result = [];
+        let sumGain = 0, sumLoss = 0;
+        for (let i = 0; i < dataList.length; i++) {
+          if (i === 0) { result.push({ ob: 70, os: 30 }); continue; }
+          const diff = dataList[i].close - dataList[i - 1].close;
+          const gain = diff > 0 ? diff : 0;
+          const loss = diff < 0 ? -diff : 0;
+          if (i <= period) {
+            sumGain += gain; sumLoss += loss;
+            if (i === period) {
+              const avgG = sumGain / period, avgL = sumLoss / period;
+              const rs = avgL === 0 ? 100 : avgG / avgL;
+              result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
+            } else {
+              result.push({ ob: 70, os: 30 });
+            }
+          } else {
+            sumGain = ((sumGain * (period - 1)) + gain) / period;
+            sumLoss = ((sumLoss * (period - 1)) + loss) / period;
+            const rs = sumLoss === 0 ? 100 : sumGain / sumLoss;
+            result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
+          }
+        }
+        latestRsiData = result;
+        return result;
+      }
+    });
+
+    // จับเหตุการณ์ Crosshair เพื่ออัปเดตกล่องข้อมูล Stoch & RSI สไตล์ MT5
+    const chBox = document.getElementById('mt5CrosshairBox');
+    chart.subscribeAction('onCrosshairChange', (data) => {
+      if (!data || data.dataIndex === undefined || !data.kLineData) {
+        chBox.style.display = 'none';
+        return;
+      }
+      const idx = data.dataIndex;
+      const sto = latestStoData[idx];
+      const rsi = latestRsiData[idx];
+
+      document.getElementById('chStoK').textContent = (sto && sto.k !== undefined) ? sto.k.toFixed(2) : '--';
+      document.getElementById('chStoD').textContent = (sto && sto.d !== undefined) ? sto.d.toFixed(2) : '--';
+      document.getElementById('chRsi').textContent = (rsi && rsi.rsi !== undefined) ? rsi.rsi.toFixed(2) : '--';
+
+      chBox.style.display = 'block';
+      const wrap = document.getElementById('page-chart');
+      const wrapW = wrap.clientWidth;
+      const boxW = chBox.offsetWidth || 160;
+      const boxH = chBox.offsetHeight || 68;
+
+      let left = (data.x !== undefined ? data.x : 80) - boxW - 14;
+      if (left < 8) left = (data.x !== undefined ? data.x : 80) + 14;
+      if (left + boxW > wrapW - 72) left = wrapW - boxW - 78;
+
+      let top = (data.y !== undefined ? data.y : 120) - boxH - 12;
+      if (top < 52) top = (data.y !== undefined ? data.y : 120) + 16;
+
+      chBox.style.left = left + 'px';
+      chBox.style.top = top + 'px';
+    });
+
     // ระบบ Free Movement (เลื่อนกราฟขึ้น-ลงได้อิสระ) + ย่อ/ขยายแกน Y บนแถบราคาด้านขวา
     let gapTop = 0.2;
     let gapBottom = 0.1;
@@ -514,7 +646,6 @@
       applyGap();
     }
 
-    // 1) ลากแถบราคาด้านขวา -> ย่อ/ขยายความสูงกราฟ
     const dragZone = document.getElementById('yAxisDragZone');
     dragZone.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) return;
@@ -566,7 +697,7 @@
       if (isDraggingY) { isDraggingY = false; dragZone.classList.remove('dragging'); }
     });
 
-    // 2) Free Movement: ใช้นิ้วลากขึ้น-ลง บนพื้นที่กราฟหลักเพื่อขยับตำแหน่งกราฟขึ้น-ลงได้อย่างอิสระ
+    // Free Movement
     let isPanningY = false;
     let panStartY = 0;
     let panStartTop = 0.2;
@@ -593,73 +724,6 @@
 
     chartEl.addEventListener('touchend', () => { isPanningY = false; });
     chartEl.addEventListener('touchcancel', () => { isPanningY = false; });
-
-    // 1) ลงทะเบียน Stochastic (9, 3, 3) พร้อมเส้นระดับ 80 / 20
-    klinecharts.registerIndicator({
-      name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
-      minValue: 0, maxValue: 100,
-      figures: [
-        { key: 'k', title: '%K: ', type: 'line', styles: () => ({ color: '#2f80ed', size: 1.5 }) },
-        { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) },
-        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
-        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
-      ],
-      calc: (dataList, indicator) => {
-        const [kLen, kSmooth, dSmooth] = indicator.calcParams;
-        const rawK = dataList.map((d, i) => {
-          if (i < kLen - 1) return null;
-          let lo = Infinity, hi = -Infinity;
-          for (let j = i - kLen + 1; j <= i; j++) { lo = Math.min(lo, dataList[j].low); hi = Math.max(hi, dataList[j].high); }
-          return hi === lo ? 50 : ((d.close - lo) / (hi - lo)) * 100;
-        });
-        const sma = (arr, p) => arr.map((_, i) => {
-          if (i < p - 1) return null;
-          let s = 0, c = 0;
-          for (let j = i - p + 1; j <= i; j++) if (arr[j] !== null) { s += arr[j]; c++; }
-          return c === p ? s / p : null;
-        });
-        const sk = sma(rawK, kSmooth), sd = sma(sk, dSmooth);
-        return dataList.map((_, i) => ({ k: sk[i] ?? undefined, d: sd[i] ?? undefined, ob: 80, os: 20 }));
-      }
-    });
-
-    // 2) ลงทะเบียน RSI (14) พร้อมเส้นระดับ 70 / 30
-    klinecharts.registerIndicator({
-      name: 'RSI', shortName: 'RSI', calcParams: [14],
-      minValue: 0, maxValue: 100,
-      figures: [
-        { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) },
-        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
-        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
-      ],
-      calc: (dataList, indicator) => {
-        const period = indicator.calcParams[0] || 14;
-        const result = [];
-        let sumGain = 0, sumLoss = 0;
-        for (let i = 0; i < dataList.length; i++) {
-          if (i === 0) { result.push({ ob: 70, os: 30 }); continue; }
-          const diff = dataList[i].close - dataList[i - 1].close;
-          const gain = diff > 0 ? diff : 0;
-          const loss = diff < 0 ? -diff : 0;
-          if (i <= period) {
-            sumGain += gain; sumLoss += loss;
-            if (i === period) {
-              const avgG = sumGain / period, avgL = sumLoss / period;
-              const rs = avgL === 0 ? 100 : avgG / avgL;
-              result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
-            } else {
-              result.push({ ob: 70, os: 30 });
-            }
-          } else {
-            sumGain = ((sumGain * (period - 1)) + gain) / period;
-            sumLoss = ((sumLoss * (period - 1)) + loss) / period;
-            const rs = sumLoss === 0 ? 100 : sumGain / sumLoss;
-            result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
-          }
-        }
-        return result;
-      }
-    });
 
     // เปิดใช้งานอัตโนมัติเฉพาะ STO (9,3,3) และ RSI (14) พร้อมเปิด dragEnabled: true ให้ลากปรับขนาดกรอบได้
     const stoParams = getIndParams('STO') || [9, 3, 3];
