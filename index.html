@@ -292,7 +292,7 @@
         <span class="live-dot" id="liveDot"></span>
         <span>XAUUSD, <span id="chartTfTitle">M5</span></span>
       </div>
-      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v8...</div>
+      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v9...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
     </div>
     <div class="mt5-price-wrap">
@@ -506,7 +506,7 @@
       }
     }
 
-    // MT5 Classic Dark Chart Style (เอาเส้น Grid พื้นหลังออกทั้งหมด)
+    // MT5 Classic Dark Chart Style (เอาเส้น Grid พื้นหลังออกทั้งหมด + ซ่อนรายละเอียดตัวเลขในกรอบ indicator)
     const chart = klinecharts.init('chart', {
       styles: {
         grid: { show: false },
@@ -520,6 +520,20 @@
             last: { upColor: '#00c805', downColor: '#ff3b30', text: { color: '#ffffff' } }
           },
           tooltip: { showRule: 'none' }
+        },
+        indicator: {
+          tooltip: {
+            showRule: 'always',
+            showType: 'standard',
+            showName: true,
+            showParams: true,
+            text: {
+              size: 11,
+              color: '#9ea6b5',
+              marginTop: 4,
+              marginLeft: 6
+            }
+          }
         },
         xAxis: { axisLine: { color: '#262c36' }, tickText: { color: '#7f8694' } },
         yAxis: { axisLine: { color: '#262c36' }, tickText: { color: '#7f8694' } },
@@ -537,10 +551,16 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
-    // 1) ลงทะเบียน Stochastic (9, 3, 3) พร้อมเส้นระดับ 80 / 20
+    // 1) ลงทะเบียน Stochastic (9, 3, 3) พร้อมเส้นระดับ 80 / 20 (โชว์แต่ชื่อ+ค่า ไม่โชว์ตัวเลขค่าที่เปลี่ยนตามแท่ง)
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
       minValue: 0, maxValue: 100,
+      createTooltipDataSource: ({ indicator }) => {
+        return {
+          name: `${indicator.shortName}(${indicator.calcParams.join(',')})`,
+          values: []
+        };
+      },
       figures: [
         { key: 'k', title: '%K: ', type: 'line', styles: () => ({ color: '#2f80ed', size: 1.5 }) },
         { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) },
@@ -568,10 +588,16 @@
       }
     });
 
-    // 2) ลงทะเบียน RSI (14) พร้อมเส้นระดับ 70 / 30
+    // 2) ลงทะเบียน RSI (14) พร้อมเส้นระดับ 70 / 30 (โชว์แต่ชื่อ+ค่า ไม่โชว์ตัวเลขค่าที่เปลี่ยนตามแท่ง)
     klinecharts.registerIndicator({
       name: 'RSI', shortName: 'RSI', calcParams: [14],
       minValue: 0, maxValue: 100,
+      createTooltipDataSource: ({ indicator }) => {
+        return {
+          name: `${indicator.shortName}(${indicator.calcParams.join(',')})`,
+          values: []
+        };
+      },
       figures: [
         { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) },
         { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
