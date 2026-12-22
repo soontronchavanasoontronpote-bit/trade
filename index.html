@@ -541,18 +541,44 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
+    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 ยาวสุดกรอบ + ตัวเลข 80 / 20 ด้านขวา
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
       minValue: 0, maxValue: 100,
       createTooltipDataSource: ({ indicator }) => ({
-        name: `${indicator.shortName}(${indicator.calcParams.join(',')})`, values: []
+        name: indicator.shortName,
+        values: []
       }),
       figures: [
         { key: 'k', title: '%K: ', type: 'line', styles: () => ({ color: '#2f80ed', size: 1.5 }) },
-        { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) },
-        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
-        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
+        { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) }
       ],
+      draw: ({ ctx, bounding, yAxis }) => {
+        const drawHLine = (val) => {
+          const y = yAxis.convertToPixel(val);
+          if (y < 0 || y > bounding.height) return;
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = '#7f8694';
+          ctx.lineWidth = 1;
+          ctx.moveTo(0, y);
+          ctx.lineTo(bounding.width, y);
+          ctx.stroke();
+          ctx.restore();
+        };
+        drawHLine(80);
+        drawHLine(20);
+        ctx.save();
+        ctx.font = '11px Roboto, sans-serif';
+        ctx.fillStyle = '#9ea6b5';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('80', bounding.width - 4, yAxis.convertToPixel(80));
+        ctx.fillText('20', bounding.width - 4, yAxis.convertToPixel(20));
+        ctx.restore();
+        return false;
+      },
       calc: (dataList, indicator) => {
         const [kLen, kSmooth, dSmooth] = indicator.calcParams;
         const rawK = dataList.map((d, i) => {
@@ -568,29 +594,55 @@
           return c === p ? s / p : null;
         });
         const sk = sma(rawK, kSmooth), sd = sma(sk, dSmooth);
-        const res = dataList.map((_, i) => ({ k: sk[i] ?? undefined, d: sd[i] ?? undefined, ob: 80, os: 20 }));
+        const res = dataList.map((_, i) => ({ k: sk[i] ?? undefined, d: sd[i] ?? undefined }));
         latestStoData = res;
         return res;
       }
     });
 
+    // 2) RSI (14): เส้นประ 70/30 ยาวสุดกรอบ + ตัวเลข 70 / 30 ด้านขวา
     klinecharts.registerIndicator({
       name: 'RSI', shortName: 'RSI', calcParams: [14],
       minValue: 0, maxValue: 100,
       createTooltipDataSource: ({ indicator }) => ({
-        name: `${indicator.shortName}(${indicator.calcParams.join(',')})`, values: []
+        name: indicator.shortName,
+        values: []
       }),
       figures: [
-        { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) },
-        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
-        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
+        { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) }
       ],
+      draw: ({ ctx, bounding, yAxis }) => {
+        const drawHLine = (val) => {
+          const y = yAxis.convertToPixel(val);
+          if (y < 0 || y > bounding.height) return;
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = '#7f8694';
+          ctx.lineWidth = 1;
+          ctx.moveTo(0, y);
+          ctx.lineTo(bounding.width, y);
+          ctx.stroke();
+          ctx.restore();
+        };
+        drawHLine(70);
+        drawHLine(30);
+        ctx.save();
+        ctx.font = '11px Roboto, sans-serif';
+        ctx.fillStyle = '#9ea6b5';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('70', bounding.width - 4, yAxis.convertToPixel(70));
+        ctx.fillText('30', bounding.width - 4, yAxis.convertToPixel(30));
+        ctx.restore();
+        return false;
+      },
       calc: (dataList, indicator) => {
         const period = indicator.calcParams[0] || 14;
         const result = [];
         let sumGain = 0, sumLoss = 0;
         for (let i = 0; i < dataList.length; i++) {
-          if (i === 0) { result.push({ ob: 70, os: 30 }); continue; }
+          if (i === 0) { result.push({}); continue; }
           const diff = dataList[i].close - dataList[i - 1].close;
           const gain = diff > 0 ? diff : 0;
           const loss = diff < 0 ? -diff : 0;
@@ -599,15 +651,15 @@
             if (i === period) {
               const avgG = sumGain / period, avgL = sumLoss / period;
               const rs = avgL === 0 ? 100 : avgG / avgL;
-              result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
+              result.push({ rsi: 100 - (100 / (1 + rs)) });
             } else {
-              result.push({ ob: 70, os: 30 });
+              result.push({});
             }
           } else {
             sumGain = ((sumGain * (period - 1)) + gain) / period;
             sumLoss = ((sumLoss * (period - 1)) + loss) / period;
             const rs = sumLoss === 0 ? 100 : sumGain / sumLoss;
-            result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
+            result.push({ rsi: 100 - (100 / (1 + rs)) });
           }
         }
         latestRsiData = result;
@@ -714,13 +766,14 @@
     chartEl.addEventListener('touchcancel', () => { isPanningY = false; hideCrosshairBox(); });
     chartEl.addEventListener('mouseleave', hideCrosshairBox);
 
+    // เปิดใช้งาน STO และ RSI พร้อมซ่อนตัวเลข tick เดิม (100/60/20) ด้านขวา
     activeSubInds.set('STO', chart.createIndicator(
       { name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false,
-      { height: 95, minHeight: 45, dragEnabled: true }
+      { height: 95, minHeight: 45, dragEnabled: true, axisOptions: { tickText: { show: false } } }
     ));
     activeSubInds.set('RSI', chart.createIndicator(
       { name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false,
-      { height: 95, minHeight: 45, dragEnabled: true }
+      { height: 95, minHeight: 45, dragEnabled: true, axisOptions: { tickText: { show: false } } }
     ));
 
     function updateCandleCountdown() {
@@ -847,7 +900,13 @@
     }
     function toggleSubInd(n) {
       if (activeSubInds.has(n)) { chart.removeIndicator(activeSubInds.get(n), n); activeSubInds.delete(n); }
-      else { const p = getIndParams(n); activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: 95, minHeight: 45, dragEnabled: true })); }
+      else {
+        const p = getIndParams(n);
+        const opts = (n === 'STO' || n === 'RSI')
+          ? { height: 95, minHeight: 45, dragEnabled: true, axisOptions: { tickText: { show: false } } }
+          : { height: 95, minHeight: 45, dragEnabled: true };
+        activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, opts));
+      }
       renderIndMenus();
     }
     function clearAllIndicators() {
