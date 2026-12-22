@@ -25,7 +25,12 @@ EMPTY_BODY_HASH = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
 
 # สถานะราคาและแท่งเทียนสดใน Memory
 latest_tick = {"bid": None, "ask": None, "timestamp": 0, "price": None}
-ws_status = {"state": "starting", "last_error": "", "access_point": ""}
+ws_status = {
+    "state": "starting",
+    "last_error": "",
+    "access_point": "",
+    "discovery_log": [],
+}
 candle_store = {}  # tf -> list of {timestamp, open, high, low, close, volume}
 alerts_list = []
 
@@ -50,7 +55,6 @@ def load_private_key(secret_str: str) -> Ed25519PrivateKey:
     s = secret_str.strip()
     if "BEGIN PRIVATE KEY" in s:
         return serialization.load_pem_private_key(s.encode("utf-8"), password=None)
-    # ลองถอดรหัส base64 / base64url
     padded = s + "=" * (-len(s) % 4)
     try:
         raw = base64.urlsafe_b64decode(padded)
@@ -62,7 +66,6 @@ def load_private_key(secret_str: str) -> Ed25519PrivateKey:
             return serialization.load_pem_private_key(raw, password=None)
     except Exception:
         pass
-    # ลองถอดรหัส hex
     try:
         raw = bytes.fromhex(s)
         if len(raw) in (32, 64):
@@ -100,7 +103,8 @@ def sign_headers(method: str, path: str, idempotency_key: str = "", body_hash: s
     }
 
 def discover_access_point() -> str:
-    """พยายามหา Access Point เฉพาะของบัญชี หากไม่เจอจะใช้ EXNESS_API_HOST"""
+    """พยายามหา Access Point เฉพาะของบัญชี และเก็บ log ไว้ดูใน /price"""
+    ws_status["discovery_log"] = []
     if not EXNESS_API_KEY or not EXNESS_API_SECRET or not EXNESS_ACCOUNT_ID:
         return EXNESS_API_HOST
     for path in [
@@ -110,14 +114,18 @@ def discover_access_point() -> str:
         try:
             headers = sign_headers("GET", path)
             r = requests.get(f"{EXNESS_API_HOST}{path}", headers=headers, timeout=10)
-            print(f"Discovery {path} -> {r.status_code}: {r.text[:200]}", flush=True)
+            entry = f"{path} -> {r.status_code}: {r.text[:200]}"
+            ws_status["discovery_log"].append(entry)
+            print("Discovery", entry, flush=True)
             if r.status_code == 200:
                 j = r.json()
                 ap = j.get("access_point") or j.get("data", {}).get("access_point")
                 if ap:
                     return ap if ap.startswith("http") else f"https://{ap}"
         except Exception as e:
-            print("Access point discovery error:", e, flush=True)
+            entry = f"{path} -> ERR: {e}"
+            ws_status["discovery_log"].append(entry)
+            print("Access point discovery error:", entry, flush=True)
     return EXNESS_API_HOST
 
 def send_telegram(msg: str):
@@ -159,7 +167,6 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
             if len(arr) > 500:
                 del arr[:-500]
 
-    # ตรวจแจ้งเตือน Alert
     for a in alerts_list:
         if a.get("triggered"):
             continue
@@ -171,13 +178,14 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
             send_telegram(txt)
 
 def exness_ws_loop():
-    """เชื่อมต่อ Exness WebSocket /ws/ticks แบบ Reconnect อัตโนมัติ"""
+    """เชื่อมต่อ Exness WebSocket /ws/ticks แบบมี Backoff ป้องกัน HTTP 429"""
+    backoff = 30
     while True:
         if not (EXNESS_API_KEY and EXNESS_API_SECRET and EXNESS_ACCOUNT_ID):
             ws_status["state"] = "missing_env"
             ws_status["last_error"] = "EXNESS_API_KEY / SECRET / ACCOUNT_ID ไม่ครบ"
             print(ws_status["last_error"], flush=True)
-            time.sleep(10)
+            time.sleep(30)
             continue
 
         try:
@@ -191,6 +199,8 @@ def exness_ws_loop():
             header_list = [f"{k}: {v}" for k, v in headers.items()]
 
             def on_open(ws):
+                nonlocal backoff
+                backoff = 30  # รีเซ็ต backoff เมื่อต่อติด
                 ws_status["state"] = "connected"
                 ws_status["last_error"] = ""
                 print("Exness WebSocket connected:", ws_url, flush=True)
@@ -227,7 +237,8 @@ def exness_ws_loop():
 
             def on_close(ws, code, msg):
                 ws_status["state"] = "closed"
-                ws_status["last_error"] = f"closed ({code}): {msg}"
+                if not ws_status["last_error"]:
+                    ws_status["last_error"] = f"closed ({code}): {msg}"
                 print(f"Exness WS closed ({code}): {msg}", flush=True)
 
             ws_status["state"] = "connecting_ws"
@@ -244,7 +255,16 @@ def exness_ws_loop():
             ws_status["state"] = "exception"
             ws_status["last_error"] = str(e)
             print("Exness WS loop error:", e, flush=True)
-        time.sleep(5)
+
+        # ป้องกันยิงรัวๆ จนโดน Cloudflare 429
+        if "429" in ws_status.get("last_error", ""):
+            wait_sec = 300
+        else:
+            wait_sec = backoff
+            backoff = min(backoff * 2, 300)
+        ws_status["last_error"] = f"{ws_status.get('last_error', '')} | retry in {wait_sec}s"
+        print(f"Waiting {wait_sec}s before reconnect...", flush=True)
+        time.sleep(wait_sec)
 
 # เริ่มรัน WebSocket ใน Background Thread
 threading.Thread(target=exness_ws_loop, daemon=True).start()
