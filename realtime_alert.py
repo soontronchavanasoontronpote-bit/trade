@@ -25,6 +25,7 @@ EMPTY_BODY_HASH = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
 
 # สถานะราคาและแท่งเทียนสดใน Memory
 latest_tick = {"bid": None, "ask": None, "timestamp": 0, "price": None}
+ws_status = {"state": "starting", "last_error": "", "access_point": ""}
 candle_store = {}  # tf -> list of {timestamp, open, high, low, close, volume}
 alerts_list = []
 
@@ -109,13 +110,14 @@ def discover_access_point() -> str:
         try:
             headers = sign_headers("GET", path)
             r = requests.get(f"{EXNESS_API_HOST}{path}", headers=headers, timeout=10)
+            print(f"Discovery {path} -> {r.status_code}: {r.text[:200]}", flush=True)
             if r.status_code == 200:
                 j = r.json()
                 ap = j.get("access_point") or j.get("data", {}).get("access_point")
                 if ap:
                     return ap if ap.startswith("http") else f"https://{ap}"
         except Exception as e:
-            print("Access point discovery error:", e)
+            print("Access point discovery error:", e, flush=True)
     return EXNESS_API_HOST
 
 def send_telegram(msg: str):
@@ -128,7 +130,7 @@ def send_telegram(msg: str):
             timeout=10,
         )
     except Exception as e:
-        print("Telegram error:", e)
+        print("Telegram error:", e, flush=True)
 
 def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
     latest_tick["bid"] = bid
@@ -172,12 +174,16 @@ def exness_ws_loop():
     """เชื่อมต่อ Exness WebSocket /ws/ticks แบบ Reconnect อัตโนมัติ"""
     while True:
         if not (EXNESS_API_KEY and EXNESS_API_SECRET and EXNESS_ACCOUNT_ID):
-            print("รอการตั้งค่า EXNESS_API_KEY / SECRET / ACCOUNT_ID บน Render...")
+            ws_status["state"] = "missing_env"
+            ws_status["last_error"] = "EXNESS_API_KEY / SECRET / ACCOUNT_ID ไม่ครบ"
+            print(ws_status["last_error"], flush=True)
             time.sleep(10)
             continue
 
         try:
+            ws_status["state"] = "discovering_ap"
             ap_url = discover_access_point()
+            ws_status["access_point"] = ap_url
             ws_host = ap_url.replace("https://", "wss://").replace("http://", "ws://").rstrip("/")
             ws_path = f"/v1/server-events/accounts/{EXNESS_ACCOUNT_ID}/ws/ticks"
             ws_url = f"{ws_host}{ws_path}"
@@ -185,7 +191,9 @@ def exness_ws_loop():
             header_list = [f"{k}: {v}" for k, v in headers.items()]
 
             def on_open(ws):
-                print("Exness WebSocket connected:", ws_url)
+                ws_status["state"] = "connected"
+                ws_status["last_error"] = ""
+                print("Exness WebSocket connected:", ws_url, flush=True)
                 sub_msg = {
                     "id": "ticks-xauusd-1",
                     "subscribe": {
@@ -199,7 +207,6 @@ def exness_ws_loop():
             def on_message(ws, message):
                 try:
                     data = json.loads(message)
-                    # รองรับโครงสร้าง tick payload หลายรูปแบบของ Exness
                     tick = data.get("tick") or data.get("data") or data
                     bid = tick.get("bid") or tick.get("b")
                     ask = tick.get("ask") or tick.get("a")
@@ -210,14 +217,20 @@ def exness_ws_loop():
                         ts_i = int(ts) if int(ts) > 10**12 else int(ts) * 1000
                         update_candles_and_alerts(bid_f, ask_f, ts_i)
                 except Exception as e:
-                    print("WS parse error:", e)
+                    ws_status["last_error"] = f"parse: {e}"
+                    print("WS parse error:", e, flush=True)
 
             def on_error(ws, error):
-                print("Exness WS error:", error)
+                ws_status["state"] = "error"
+                ws_status["last_error"] = str(error)
+                print("Exness WS error:", error, flush=True)
 
             def on_close(ws, code, msg):
-                print(f"Exness WS closed ({code}): {msg}")
+                ws_status["state"] = "closed"
+                ws_status["last_error"] = f"closed ({code}): {msg}"
+                print(f"Exness WS closed ({code}): {msg}", flush=True)
 
+            ws_status["state"] = "connecting_ws"
             ws_app = websocket.WebSocketApp(
                 ws_url,
                 header=header_list,
@@ -228,7 +241,9 @@ def exness_ws_loop():
             )
             ws_app.run_forever(ping_interval=20, ping_timeout=10)
         except Exception as e:
-            print("Exness WS loop error:", e)
+            ws_status["state"] = "exception"
+            ws_status["last_error"] = str(e)
+            print("Exness WS loop error:", e, flush=True)
         time.sleep(5)
 
 # เริ่มรัน WebSocket ใน Background Thread
@@ -240,11 +255,15 @@ def health():
         "status": "ok",
         "source": "exness",
         "latest_tick": latest_tick,
+        "ws_status": ws_status,
     })
 
 @app.route("/price")
 def get_price():
-    return jsonify(latest_tick)
+    return jsonify({
+        **latest_tick,
+        "ws_status": ws_status,
+    })
 
 @app.route("/candles")
 def get_candles():
