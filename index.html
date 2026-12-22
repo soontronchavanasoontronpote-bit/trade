@@ -292,7 +292,7 @@
         <span class="live-dot" id="liveDot"></span>
         <span>XAUUSD, <span id="chartTfTitle">M5</span></span>
       </div>
-      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v7...</div>
+      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v8...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
     </div>
     <div class="mt5-price-wrap">
@@ -471,6 +471,7 @@
 
     let latestStoData = [];
     let latestRsiData = [];
+    let isCrosshairActive = false;
 
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
     const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'RSI', 'KDJ', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
@@ -491,8 +492,18 @@
     }
 
     const chBox = document.getElementById('mt5CrosshairBox');
+
+    function setChartLocked(locked) {
+      isCrosshairActive = locked;
+      chart.setScrollEnabled(!locked);
+      chart.setZoomEnabled(!locked);
+    }
+
     function hideCrosshairBox() {
       chBox.style.display = 'none';
+      if (isCrosshairActive) {
+        setChartLocked(false);
+      }
     }
 
     // MT5 Classic Dark Chart Style (เอาเส้น Grid พื้นหลังออกทั้งหมด)
@@ -596,12 +607,17 @@
       }
     });
 
-    // จับเหตุการณ์ Crosshair เพื่ออัปเดต/ซ่อนกล่องข้อมูล Stoch & RSI สไตล์ MT5
+    // จับเหตุการณ์ Crosshair: แสดงกล่อง + ล็อกหน้าจอกราฟไม่ให้ขยับ / ซ่อนกล่อง + ปลดล็อกเมื่อหายไป
     chart.subscribeAction('onCrosshairChange', (data) => {
       if (!data || !data.paneId || data.dataIndex === undefined || !data.kLineData || data.x === undefined || data.y === undefined) {
         hideCrosshairBox();
         return;
       }
+
+      if (!isCrosshairActive) {
+        setChartLocked(true);
+      }
+
       const idx = data.dataIndex;
       const sto = latestStoData[idx];
       const rsi = latestRsiData[idx];
@@ -702,7 +718,7 @@
       if (isDraggingY) { isDraggingY = false; dragZone.classList.remove('dragging'); }
     });
 
-    // Free Movement & ซ่อนกล่อง Crosshair ทันทีเมื่อยกนิ้ว
+    // Free Movement (จะไม่ขยับถ้า Crosshair กำลังล็อกหน้าจออยู่)
     let isPanningY = false;
     let panStartY = 0;
     let panStartTop = 0.2;
@@ -710,7 +726,7 @@
     const chartEl = document.getElementById('chart');
 
     chartEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || isCrosshairActive) return;
       isPanningY = true;
       panStartY = e.touches[0].clientY;
       panStartTop = gapTop;
@@ -718,7 +734,7 @@
     }, { passive: true });
 
     chartEl.addEventListener('touchmove', (e) => {
-      if (!isPanningY || isDraggingY || e.touches.length !== 1) return;
+      if (!isPanningY || isDraggingY || isCrosshairActive || e.touches.length !== 1) return;
       const deltaY = e.touches[0].clientY - panStartY;
       if (Math.abs(deltaY) < 8) return;
       const shift = deltaY * 0.0018;
