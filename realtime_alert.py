@@ -31,6 +31,7 @@ ws_status = {
     "access_point": "",
     "discovery_log": [],
 }
+cached_access_point = None
 candle_store = {}  # tf -> list of {timestamp, open, high, low, close, volume}
 alerts_list = []
 
@@ -103,30 +104,39 @@ def sign_headers(method: str, path: str, idempotency_key: str = "", body_hash: s
     }
 
 def discover_access_point() -> str:
-    """พยายามหา Access Point เฉพาะของบัญชี และเก็บ log ไว้ดูใน /price"""
+    """เรียก GET /v1/trading/access-point?account_id=... และ cache ค่าไว้"""
+    global cached_access_point
+    if cached_access_point:
+        return cached_access_point
+
     ws_status["discovery_log"] = []
     if not EXNESS_API_KEY or not EXNESS_API_SECRET or not EXNESS_ACCOUNT_ID:
-        return EXNESS_API_HOST
-    for path in [
-        f"/v1/configuration/accounts/{EXNESS_ACCOUNT_ID}/account",
-        f"/v1/accounts/{EXNESS_ACCOUNT_ID}",
-    ]:
-        try:
-            headers = sign_headers("GET", path)
-            r = requests.get(f"{EXNESS_API_HOST}{path}", headers=headers, timeout=10)
-            entry = f"{path} -> {r.status_code}: {r.text[:200]}"
-            ws_status["discovery_log"].append(entry)
-            print("Discovery", entry, flush=True)
-            if r.status_code == 200:
-                j = r.json()
-                ap = j.get("access_point") or j.get("data", {}).get("access_point")
-                if ap:
-                    return ap if ap.startswith("http") else f"https://{ap}"
-        except Exception as e:
-            entry = f"{path} -> ERR: {e}"
-            ws_status["discovery_log"].append(entry)
-            print("Access point discovery error:", entry, flush=True)
-    return EXNESS_API_HOST
+        return ""
+
+    path = f"/v1/trading/access-point?account_id={EXNESS_ACCOUNT_ID}"
+    try:
+        headers = sign_headers("GET", path)
+        r = requests.get(f"{EXNESS_API_HOST}{path}", headers=headers, timeout=15)
+        entry = f"{path} -> {r.status_code}: {r.text[:300]}"
+        ws_status["discovery_log"].append(entry)
+        print("Discovery", entry, flush=True)
+
+        if r.status_code == 200:
+            j = r.json()
+            ap = j.get("access_point")
+            if ap:
+                ap_url = ap.rstrip("/") if ap.startswith("http") else f"https://{ap.rstrip('/')}"
+                cached_access_point = ap_url
+                ws_status["access_point"] = ap_url
+                return ap_url
+        elif r.status_code == 429:
+            ws_status["last_error"] = f"discovery 429: {r.headers.get('Retry-After', '300')}s"
+    except Exception as e:
+        entry = f"{path} -> ERR: {e}"
+        ws_status["discovery_log"].append(entry)
+        print("Access point discovery error:", entry, flush=True)
+
+    return ""
 
 def send_telegram(msg: str):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
@@ -191,6 +201,14 @@ def exness_ws_loop():
         try:
             ws_status["state"] = "discovering_ap"
             ap_url = discover_access_point()
+            if not ap_url:
+                ws_status["state"] = "discovery_failed"
+                wait_sec = 300 if "429" in ws_status.get("last_error", "") else backoff
+                backoff = min(backoff * 2, 300)
+                print(f"Discovery failed, waiting {wait_sec}s...", flush=True)
+                time.sleep(wait_sec)
+                continue
+
             ws_status["access_point"] = ap_url
             ws_host = ap_url.replace("https://", "wss://").replace("http://", "ws://").rstrip("/")
             ws_path = f"/v1/server-events/accounts/{EXNESS_ACCOUNT_ID}/ws/ticks"
@@ -200,7 +218,7 @@ def exness_ws_loop():
 
             def on_open(ws):
                 nonlocal backoff
-                backoff = 30  # รีเซ็ต backoff เมื่อต่อติด
+                backoff = 30
                 ws_status["state"] = "connected"
                 ws_status["last_error"] = ""
                 print("Exness WebSocket connected:", ws_url, flush=True)
@@ -256,7 +274,6 @@ def exness_ws_loop():
             ws_status["last_error"] = str(e)
             print("Exness WS loop error:", e, flush=True)
 
-        # ป้องกันยิงรัวๆ จนโดน Cloudflare 429
         if "429" in ws_status.get("last_error", ""):
             wait_sec = 300
         else:
