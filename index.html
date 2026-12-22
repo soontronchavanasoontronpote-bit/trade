@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
-  <title>XAUUSD All-Indicators Pro</title>
+  <title>XAUUSD Pro</title>
   <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -21,134 +21,146 @@
       overflow: hidden;
     }
 
-    /* ส่วนหัว */
+    /* ส่วนหัว: โล่ง อ่านง่าย */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 12px;
+      padding: 10px 14px;
       background: #1e222d;
       border-bottom: 1px solid #2a2e39;
     }
-    .symbol { font-size: 15px; font-weight: 700; color: #fff; }
-    .status { font-size: 10px; color: #787b86; margin-top: 2px; max-width: 220px; word-break: break-word; }
+    .symbol-row { display: flex; align-items: center; gap: 6px; }
+    .symbol { font-size: 16px; font-weight: 700; color: #fff; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #787b86; }
+    .dot.online { background: #26a69a; box-shadow: 0 0 6px #26a69a; }
+    .dot.error { background: #ef5350; }
+    .status { font-size: 11px; color: #787b86; margin-top: 2px; }
     .status.online { color: #26a69a; }
     .status.error { color: #ef5350; }
-    .right-header { display: flex; align-items: center; gap: 8px; }
-    .live-price { font-size: 18px; font-weight: 700; color: #26a69a; font-variant-numeric: tabular-nums; }
+    .right-header { display: flex; align-items: center; gap: 10px; }
+    .live-price { font-size: 20px; font-weight: 800; color: #26a69a; font-variant-numeric: tabular-nums; }
     .icon-btn {
-      background: #2a2e39;
-      border: 1px solid #363a45;
-      color: #d1d4dc;
-      border-radius: 6px;
-      padding: 5px 8px;
-      font-size: 13px;
-      cursor: pointer;
+      background: #2a2e39; border: 1px solid #363a45; color: #d1d4dc;
+      border-radius: 8px; width: 34px; height: 34px; font-size: 15px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
 
-    /* แถบเลือก Timeframe & เมนู */
-    .controls {
+    /* แถบ Timeframe แยกเดี่ยว เลื่อนง่าย */
+    .tf-bar {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 10px;
+      padding: 7px 12px;
       background: #131722;
       border-bottom: 1px solid #2a2e39;
       overflow-x: auto;
       scrollbar-width: none;
     }
-    .controls::-webkit-scrollbar { display: none; }
-    .btn {
-      background: #1e222d;
-      color: #d1d4dc;
-      border: 1px solid #2a2e39;
-      padding: 5px 10px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      flex-shrink: 0;
+    .tf-bar::-webkit-scrollbar { display: none; }
+    .tf-btn {
+      background: #1e222d; color: #9598a1; border: 1px solid #2a2e39;
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
     }
-    .btn.tf-active { background: #2962ff; color: #fff; border-color: #2962ff; }
-    .btn.tool-btn { background: #2a2e39; border-color: #3b82f6; color: #60a5fa; }
-    .btn.draw-btn { background: #2a2e39; border-color: #f59e0b; color: #fbbf24; }
-    .btn.alert-btn { background: #2a2e39; border-color: #10b981; color: #34d399; }
-    .divider { width: 1px; height: 20px; background: #2a2e39; flex-shrink: 0; margin: 0 2px; }
+    .tf-btn.active { background: #2962ff; color: #fff; border-color: #2962ff; }
 
-    /* พื้นที่กราฟ */
+    /* พื้นที่กราฟหลัก */
     #chart { flex: 1; width: 100%; min-height: 0; }
 
-    /* Modal */
-    .modal-overlay {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.7);
-      z-index: 100;
-      align-items: flex-end;
+    /* แถบเมนูด้านล่าง (กดง่ายด้วยนิ้วโป้ง) */
+    .bottom-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: #1e222d;
+      border-top: 1px solid #2a2e39;
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      gap: 6px;
+    }
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: #9598a1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       justify-content: center;
+      gap: 3px;
+      padding: 6px 2px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-btn .ico { font-size: 17px; line-height: 1; }
+    .nav-btn:active { background: #2a2e39; color: #fff; }
+    .nav-btn.alert-active { color: #34d399; }
+
+    /* Modal Bottom Sheet */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      z-index: 100; align-items: flex-end; justify-content: center;
     }
     .modal-overlay.show { display: flex; }
     .modal-box {
-      background: #1e222d;
-      width: 100%;
-      max-width: 500px;
-      max-height: 78vh;
-      border-radius: 14px 14px 0 0;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      border-top: 1px solid #2a2e39;
+      background: #1e222d; width: 100%; max-width: 500px; max-height: 75vh;
+      border-radius: 16px 16px 0 0; padding: 14px 16px 20px;
+      display: flex; flex-direction: column; border-top: 1px solid #363a45;
+    }
+    .modal-handle {
+      width: 36px; height: 4px; background: #434651; border-radius: 2px;
+      margin: 0 auto 10px;
     }
     .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid #2a2e39;
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #2a2e39;
     }
     .modal-title { font-size: 15px; font-weight: 700; color: #fff; }
     .close-btn { background: none; border: none; color: #9598a1; font-size: 20px; cursor: pointer; }
     .modal-body { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
     .section-title { font-size: 11px; color: #787b86; text-transform: uppercase; margin-bottom: 6px; font-weight: 700; }
     .grid-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
     .ind-card {
       display: flex; align-items: center; justify-content: space-between;
       background: #131722; color: #d1d4dc; border: 1px solid #2a2e39;
-      padding: 8px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+      padding: 10px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .ind-card.active { background: rgba(41, 98, 255, 0.2); border-color: #2962ff; color: #60a5fa; }
-    .gear-btn { background: transparent; border: none; color: #9598a1; font-size: 14px; cursor: pointer; padding: 0 2px; }
-    .ind-item {
+    .ind-card.active { background: rgba(41, 98, 255, 0.22); border-color: #2962ff; color: #60a5fa; }
+    .gear-btn { background: transparent; border: none; color: #9598a1; font-size: 14px; cursor: pointer; }
+
+    .draw-card {
       background: #131722; color: #d1d4dc; border: 1px solid #2a2e39;
-      padding: 9px 6px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      padding: 12px 8px; border-radius: 8px; font-size: 12px; font-weight: 600;
       text-align: center; cursor: pointer;
     }
-    .clear-btn {
-      background: rgba(239, 83, 80, 0.15); border: 1px solid #ef5350; color: #ef5350;
-      padding: 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%;
+    .draw-card:active { background: #2a2e39; border-color: #f59e0b; color: #fbbf24; }
+
+    .action-btn {
+      padding: 11px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; width: 100%;
     }
+    .btn-undo { background: rgba(245, 158, 11, 0.15); border: 1px solid #f59e0b; color: #fbbf24; }
+    .btn-clear { background: rgba(239, 83, 80, 0.15); border: 1px solid #ef5350; color: #ef5350; }
 
     /* ฟอร์มตั้งค่า Alert */
     .alert-form { display: flex; gap: 6px; }
     .alert-input, .alert-select {
       background: #131722; border: 1px solid #2a2e39; color: #fff;
-      padding: 8px 10px; border-radius: 6px; font-size: 13px;
+      padding: 10px; border-radius: 8px; font-size: 14px;
     }
     .alert-input { flex: 1; min-width: 0; }
     .add-alert-btn {
       background: #10b981; border: none; color: #fff; font-weight: 700;
-      padding: 8px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; white-space: nowrap;
+      padding: 10px 16px; border-radius: 8px; font-size: 13px; cursor: pointer; white-space: nowrap;
     }
     .alert-list { display: flex; flex-direction: column; gap: 6px; }
     .alert-row {
       display: flex; justify-content: space-between; align-items: center;
-      background: #131722; border: 1px solid #2a2e39; padding: 8px 10px; border-radius: 6px; font-size: 13px;
+      background: #131722; border: 1px solid #2a2e39; padding: 10px 12px; border-radius: 8px; font-size: 13px;
     }
     .alert-row.triggered { border-color: #ef5350; opacity: 0.7; }
-    .del-btn { background: none; border: none; color: #ef5350; font-size: 14px; cursor: pointer; font-weight: 700; }
+    .del-btn { background: none; border: none; color: #ef5350; font-size: 16px; cursor: pointer; font-weight: 700; padding: 0 4px; }
   </style>
 </head>
 <body>
@@ -156,98 +168,123 @@
   <!-- ส่วนหัว -->
   <div class="topbar">
     <div>
-      <div class="symbol">XAU/USD (Gold)</div>
-      <div class="status" id="status">กำลังเตรียมระบบ...</div>
+      <div class="symbol-row">
+        <span class="dot" id="statusDot"></span>
+        <span class="symbol">XAU/USD</span>
+      </div>
+      <div class="status" id="status">กำลังเชื่อมต่อ...</div>
     </div>
     <div class="right-header">
       <div class="live-price" id="livePrice">---</div>
-      <button class="icon-btn" onclick="resetApiKey()" title="เปลี่ยน API Key">🔑</button>
+      <button class="icon-btn" onclick="resetApiKey()" title="API Key">🔑</button>
     </div>
   </div>
 
-  <!-- แถบควบคุม -->
-  <div class="controls">
-    <button class="btn tool-btn" onclick="openModal('indModal')">ƒx Indicators</button>
-    <button class="btn draw-btn" onclick="openModal('drawModal')">✏️ วาดเส้น</button>
-    <button class="btn alert-btn" onclick="openModal('alertModal')">🔔 Alert</button>
-    <div class="divider"></div>
-    <button class="btn" onclick="changeTF('1min', this)">1m</button>
-    <button class="btn" onclick="changeTF('3min', this)">3m</button>
-    <button class="btn tf-active" onclick="changeTF('5min', this)">5m</button>
-    <button class="btn" onclick="changeTF('15min', this)">15m</button>
-    <button class="btn" onclick="changeTF('30min', this)">30m</button>
-    <button class="btn" onclick="changeTF('45min', this)">45m</button>
-    <button class="btn" onclick="changeTF('1h', this)">1H</button>
-    <button class="btn" onclick="changeTF('2h', this)">2H</button>
-    <button class="btn" onclick="changeTF('4h', this)">4H</button>
-    <button class="btn" onclick="changeTF('8h', this)">8H</button>
-    <button class="btn" onclick="changeTF('1day', this)">1D</button>
-    <button class="btn" onclick="changeTF('1week', this)">1W</button>
-    <button class="btn" onclick="changeTF('1month', this)">1M</button>
+  <!-- แถบเลือก Timeframe -->
+  <div class="tf-bar">
+    <button class="tf-btn" onclick="changeTF('1min', this)">1m</button>
+    <button class="tf-btn" onclick="changeTF('3min', this)">3m</button>
+    <button class="tf-btn active" onclick="changeTF('5min', this)">5m</button>
+    <button class="tf-btn" onclick="changeTF('15min', this)">15m</button>
+    <button class="tf-btn" onclick="changeTF('30min', this)">30m</button>
+    <button class="tf-btn" onclick="changeTF('1h', this)">1H</button>
+    <button class="tf-btn" onclick="changeTF('2h', this)">2H</button>
+    <button class="tf-btn" onclick="changeTF('4h', this)">4H</button>
+    <button class="tf-btn" onclick="changeTF('1day', this)">1D</button>
+    <button class="tf-btn" onclick="changeTF('1week', this)">1W</button>
   </div>
 
   <!-- พื้นที่กราฟหลัก -->
   <div id="chart"></div>
 
-  <!-- หน้าต่างเลือก Indicator -->
+  <!-- แถบเมนูด้านล่าง (ใช้ง่ายด้วยมือเดียว) -->
+  <div class="bottom-bar">
+    <button class="nav-btn" onclick="openModal('indModal')">
+      <span class="ico">ƒx</span>
+      <span>Indicators</span>
+    </button>
+    <button class="nav-btn" onclick="openModal('drawModal')">
+      <span class="ico">✏️</span>
+      <span>วาดเส้น</span>
+    </button>
+    <button class="nav-btn" onclick="undoLastDrawing()">
+      <span class="ico">↩️</span>
+      <span>ลบเส้นล่าสุด</span>
+    </button>
+    <button class="nav-btn" id="alertNavBtn" onclick="openModal('alertModal')">
+      <span class="ico">🔔</span>
+      <span id="alertNavLabel">Alert</span>
+    </button>
+  </div>
+
+  <!-- Modal: Indicators -->
   <div class="modal-overlay" id="indModal" onclick="if(event.target===this) closeModal('indModal')">
     <div class="modal-box">
+      <div class="modal-handle"></div>
       <div class="modal-header">
-        <span class="modal-title">Indicators (แตะชื่อเปิด/ปิด • แตะ ⚙️ แก้ค่า)</span>
+        <span class="modal-title">Indicators (แตะเปิด/ปิด • ⚙️ แก้ค่า)</span>
         <button class="close-btn" onclick="closeModal('indModal')">✕</button>
       </div>
       <div class="modal-body">
         <div>
-          <div class="section-title">แสดงบนกราฟแท่งเทียน (Main Chart)</div>
+          <div class="section-title">บนกราฟแท่งเทียน (Main)</div>
           <div class="grid-btns" id="mainIndGrid"></div>
         </div>
         <div>
-          <div class="section-title">แสดงแยกหน้าต่างด้านล่าง (Sub Pane)</div>
+          <div class="section-title">แยกหน้าต่างด้านล่าง (Sub Pane)</div>
           <div class="grid-btns" id="subIndGrid"></div>
         </div>
-        <button class="clear-btn" onclick="clearAllIndicators()">ล้าง Indicators ทั้งหมด</button>
+        <button class="action-btn btn-clear" onclick="clearAllIndicators()">ล้าง Indicators ทั้งหมด</button>
       </div>
     </div>
   </div>
 
-  <!-- หน้าต่างเครื่องมือวาดเส้น -->
+  <!-- Modal: วาดเส้น -->
   <div class="modal-overlay" id="drawModal" onclick="if(event.target===this) closeModal('drawModal')">
     <div class="modal-box">
+      <div class="modal-handle"></div>
       <div class="modal-header">
-        <span class="modal-title">เครื่องมือวาดเส้น (Drawing Tools)</span>
+        <span class="modal-title">✏️ เครื่องมือวาดเส้น</span>
         <button class="close-btn" onclick="closeModal('drawModal')">✕</button>
       </div>
       <div class="modal-body">
         <div class="grid-btns">
-          <div class="ind-item" onclick="startDraw('segment')">เส้นเทรนด์ไลน์</div>
-          <div class="ind-item" onclick="startDraw('horizontalStraightLine')">เส้นแนวนอน</div>
-          <div class="ind-item" onclick="startDraw('verticalStraightLine')">เส้นแนวตั้ง</div>
-          <div class="ind-item" onclick="startDraw('rayLine')">เส้นรังสี (Ray)</div>
-          <div class="ind-item" onclick="startDraw('parallelStraightLine')">ช่องขนาน</div>
-          <div class="ind-item" onclick="startDraw('priceChannelLine')">Channel ราคา</div>
-          <div class="ind-item" onclick="startDraw('fibonacciLine')">Fibonacci</div>
-          <div class="ind-item" onclick="startDraw('priceLine')">เส้นบอกราคา</div>
+          <div class="draw-card" onclick="startDraw('segment')">เทรนด์ไลน์</div>
+          <div class="draw-card" onclick="startDraw('horizontalStraightLine')">แนวนอน</div>
+          <div class="draw-card" onclick="startDraw('verticalStraightLine')">แนวตั้ง</div>
+          <div class="draw-card" onclick="startDraw('rayLine')">รังสี (Ray)</div>
+          <div class="draw-card" onclick="startDraw('parallelStraightLine')">ช่องขนาน</div>
+          <div class="draw-card" onclick="startDraw('priceChannelLine')">Channel</div>
+          <div class="draw-card" onclick="startDraw('fibonacciLine')">Fibonacci</div>
+          <div class="draw-card" onclick="startDraw('priceLine')">บอกราคา</div>
         </div>
-        <button class="clear-btn" onclick="clearAllDrawings()">ลบเส้นที่วาดทั้งหมด</button>
+        <div class="grid-2">
+          <button class="action-btn btn-undo" onclick="undoLastDrawing(); closeModal('drawModal');">↩️ ลบเส้นล่าสุด</button>
+          <button class="action-btn btn-clear" onclick="clearAllDrawings()">🗑️ ลบที่วาดทั้งหมด</button>
+        </div>
+        <div style="font-size:11px; color:#787b86; text-align:center;">
+          *ปุ่มลบเส้นจะไม่ลบเส้นแจ้งเตือน Alert สีเขียว
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- หน้าต่างตั้งค่า Alert (รองรับซิงก์ Render Telegram 24 ชม.) -->
+  <!-- Modal: Alert -->
   <div class="modal-overlay" id="alertModal" onclick="if(event.target===this) closeModal('alertModal')">
     <div class="modal-box">
+      <div class="modal-handle"></div>
       <div class="modal-header">
-        <span class="modal-title">🔔 ตั้งแจ้งเตือนราคา (XAU/USD)</span>
+        <span class="modal-title">🔔 แจ้งเตือนราคา (XAU/USD)</span>
         <button class="close-btn" onclick="closeModal('alertModal')">✕</button>
       </div>
       <div class="modal-body">
         <div>
-          <div class="section-title">เชื่อมต่อบอท Telegram 24 ชม. (Render URL)</div>
+          <div class="section-title">บอท Telegram 24 ชม. (Render URL)</div>
           <div style="display:flex; gap:6px; margin-bottom:4px;">
-            <input type="text" class="alert-input" id="renderUrl" placeholder="วางลิงก์ https://xxx.onrender.com" />
-            <button class="add-alert-btn" style="background:#3b82f6;" onclick="saveRenderUrl()">บันทึกลิงก์</button>
+            <input type="text" class="alert-input" id="renderUrl" placeholder="https://trade-fium.onrender.com" />
+            <button class="add-alert-btn" style="background:#3b82f6;" onclick="saveRenderUrl()">บันทึก</button>
           </div>
-          <div id="syncStatus" style="font-size:11px; color:#9598a1;">*ยังไม่ได้เชื่อมต่อ Render (เตือนเฉพาะในแอป)</div>
+          <div id="syncStatus" style="font-size:11px; color:#9598a1;">*ยังไม่ได้เชื่อมต่อ Render</div>
         </div>
 
         <div class="alert-form">
@@ -255,13 +292,13 @@
             <option value="above">ทะลุขึ้น ≥</option>
             <option value="below">หลุดลง ≤</option>
           </select>
-          <input type="number" step="0.01" class="alert-input" id="alertPrice" placeholder="เช่น 3600.50" />
+          <input type="number" step="0.01" class="alert-input" id="alertPrice" placeholder="เช่น 3620.00" />
           <button class="add-alert-btn" onclick="addAlert()">เพิ่ม</button>
         </div>
 
-        <div class="section-title">รายการแจ้งเตือนที่ตั้งไว้</div>
+        <div class="section-title">รายการที่ตั้งไว้</div>
         <div class="alert-list" id="alertList"></div>
-        <button class="clear-btn" onclick="clearAllAlerts()">ลบ Alert ทั้งหมด</button>
+        <button class="action-btn btn-clear" onclick="clearAllAlerts()">ลบ Alert ทั้งหมด</button>
       </div>
     </div>
   </div>
@@ -275,39 +312,24 @@
     let wsReconnectTimer = null;
     let lastBar = null;
 
-    // โหลดรายการ Alerts จากเครื่อง
-    let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
+    // เก็บ ID ของเส้นที่วาดเอง (แยกออกจากเส้น Alert)
+    let drawnIds = [];
 
-    // รายชื่อ Indicator ทั้งหมด (รวม STO)
+    let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
-    const SUB_INDICATORS = [
-      'VOL', 'MACD', 'STO', 'KDJ', 'RSI', 'BIAS', 'BRAR', 'CCI',
-      'DMI', 'CR', 'PSY', 'DMA', 'TRIX', 'OBV', 'VR',
-      'WR', 'MTM', 'EMV', 'ROC', 'PVT', 'AO'
-    ];
+    const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'KDJ', 'RSI', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
     const activeMainInds = new Set(['EMA']);
     const activeSubInds = new Map();
 
     const savedParams = JSON.parse(localStorage.getItem('ind_params') || '{}');
     const DEFAULT_PARAMS = {
-      MA: [5, 10, 30, 60],
-      EMA: [6, 12, 20],
-      SMA: [12, 2],
-      BBI: [3, 6, 12, 24],
-      BOLL: [20, 2],
-      SAR: [2, 2, 20],
-      MACD: [12, 26, 9],
-      STO: [14, 3, 3],
-      KDJ: [9, 3, 3],
-      RSI: [6, 12, 24],
-      VOL: [5, 10, 20]
+      MA: [5, 10, 30, 60], EMA: [6, 12, 20], SMA: [12, 2], BBI: [3, 6, 12, 24],
+      BOLL: [20, 2], SAR: [2, 2, 20], MACD: [12, 26, 9], STO: [14, 3, 3],
+      KDJ: [9, 3, 3], RSI: [6, 12, 24], VOL: [5, 10, 20]
     };
 
-    function getIndParams(name) {
-      return savedParams[name] || DEFAULT_PARAMS[name] || null;
-    }
+    function getIndParams(name) { return savedParams[name] || DEFAULT_PARAMS[name] || null; }
 
-    // 1. สร้างกราฟ
     const chart = klinecharts.init('chart', {
       styles: {
         grid: { show: true, horizontal: { color: '#1e222d' }, vertical: { color: '#1e222d' } },
@@ -327,10 +349,9 @@
         }
       }
     });
-
     chart.setPriceVolumePrecision(2, 0);
 
-    // เพิ่ม Stochastic (STO)
+    // Register STO
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [14, 3, 3],
       figures: [{ key: 'k', title: '%K: ', type: 'line' }, { key: 'd', title: '%D: ', type: 'line' }],
@@ -349,13 +370,10 @@
         const sma = (arr, period) => arr.map((_, i) => {
           if (i < period - 1) return null;
           let sum = 0, count = 0;
-          for (let j = i - period + 1; j <= i; j++) {
-            if (arr[j] !== null) { sum += arr[j]; count++; }
-          }
+          for (let j = i - period + 1; j <= i; j++) { if (arr[j] !== null) { sum += arr[j]; count++; } }
           return count === period ? sum / period : null;
         });
-        const smoothK = sma(rawK, kSmooth);
-        const smoothD = sma(smoothK, dSmooth);
+        const smoothK = sma(rawK, kSmooth), smoothD = sma(smoothK, dSmooth);
         return dataList.map((_, i) => ({
           k: smoothK[i] !== null ? smoothK[i] : undefined,
           d: smoothD[i] !== null ? smoothD[i] : undefined
@@ -366,27 +384,39 @@
     const initEmaParams = getIndParams('EMA');
     chart.createIndicator(initEmaParams ? { name: 'EMA', calcParams: initEmaParams } : 'EMA', false, { id: 'candle_pane' });
 
-    // ระบบเสียง Beep สำหรับแจ้งเตือน
+    // ระบบวาดเส้น + ลบทีละเส้น
+    function startDraw(overlayName) {
+      const id = 'draw_' + Date.now();
+      chart.createOverlay({ name: overlayName, id });
+      drawnIds.push(id);
+      closeModal('drawModal');
+    }
+
+    function undoLastDrawing() {
+      if (drawnIds.length === 0) return;
+      const lastId = drawnIds.pop();
+      chart.removeOverlay({ id: lastId });
+    }
+
+    function clearAllDrawings() {
+      drawnIds.forEach(id => chart.removeOverlay({ id }));
+      drawnIds = [];
+      closeModal('drawModal');
+    }
+
+    // เสียง Alert & Render Sync
     function playAlertSound() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(880, ctx.currentTime);
         gain.gain.setValueAtTime(0.3, ctx.currentTime);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.5);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.5);
       } catch (e) {}
     }
 
-    // ฟังก์ชันซิงก์ Alert ไปที่ Render.com
-    function getRenderUrl() {
-      return (localStorage.getItem('render_alert_url') || '').replace(/\/+$/, '');
-    }
-
+    function getRenderUrl() { return (localStorage.getItem('render_alert_url') || '').replace(/\/+$/, ''); }
     function saveRenderUrl() {
       const url = document.getElementById('renderUrl').value.trim().replace(/\/+$/, '');
       localStorage.setItem('render_alert_url', url);
@@ -397,34 +427,20 @@
       const baseUrl = getRenderUrl();
       const statusEl = document.getElementById('syncStatus');
       if (!baseUrl) {
-        if (statusEl) {
-          statusEl.style.color = '#9598a1';
-          statusEl.textContent = '*ยังไม่ได้เชื่อมต่อ Render (เตือนเฉพาะในแอป)';
-        }
+        if (statusEl) { statusEl.style.color = '#9598a1'; statusEl.textContent = '*ยังไม่ได้เชื่อมต่อ Render'; }
         return;
       }
       try {
         const res = await fetch(`${baseUrl}/alerts`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(alerts)
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(alerts)
         });
-        if (res.ok && statusEl) {
-          statusEl.style.color = '#34d399';
-          statusEl.textContent = '✅ ซิงก์เข้า Telegram 24 ชม. เรียบร้อยแล้ว';
-        } else if (statusEl) {
-          statusEl.style.color = '#ef5350';
-          statusEl.textContent = '❌ เซิร์ฟเวอร์ตอบกลับผิดพลาด';
-        }
+        if (res.ok && statusEl) { statusEl.style.color = '#34d399'; statusEl.textContent = '✅ ซิงก์เข้า Telegram 24 ชม. เรียบร้อยแล้ว'; }
+        else if (statusEl) { statusEl.style.color = '#ef5350'; statusEl.textContent = '❌ เซิร์ฟเวอร์ตอบกลับผิดพลาด'; }
       } catch (e) {
-        if (statusEl) {
-          statusEl.style.color = '#ef5350';
-          statusEl.textContent = '❌ ซิงก์ไม่สำเร็จ (เช็กลิงก์ Render)';
-        }
+        if (statusEl) { statusEl.style.color = '#ef5350'; statusEl.textContent = '❌ ซิงก์ไม่สำเร็จ (เช็กลิงก์ Render)'; }
       }
     }
 
-    // ฟังก์ชันจัดการ Alerts
     function saveAlerts() {
       localStorage.setItem('xau_alerts', JSON.stringify(alerts));
       renderAlerts();
@@ -435,18 +451,11 @@
       const cond = document.getElementById('alertCond').value;
       const priceVal = parseFloat(document.getElementById('alertPrice').value);
       if (isNaN(priceVal) || priceVal <= 0) return;
-
       const id = 'alert_' + Date.now();
       alerts.push({ id, cond, price: priceVal, triggered: false });
       document.getElementById('alertPrice').value = '';
       saveAlerts();
-
-      chart.createOverlay({
-        name: 'priceLine',
-        id,
-        points: [{ value: priceVal }],
-        styles: { line: { color: '#10b981', style: 'dashed' } }
-      });
+      chart.createOverlay({ name: 'priceLine', id, points: [{ value: priceVal }], styles: { line: { color: '#10b981', style: 'dashed' } } });
     }
 
     function removeAlert(id) {
@@ -462,6 +471,12 @@
     }
 
     function renderAlerts() {
+      const activeCount = alerts.filter(a => !a.triggered).length;
+      const label = document.getElementById('alertNavLabel');
+      const navBtn = document.getElementById('alertNavBtn');
+      if (label) label.textContent = activeCount > 0 ? `Alert (${activeCount})` : 'Alert';
+      if (navBtn) navBtn.classList.toggle('alert-active', activeCount > 0);
+
       const list = document.getElementById('alertList');
       if (alerts.length === 0) {
         list.innerHTML = '<div style="font-size:12px; color:#787b86; text-align:center; padding:8px;">ยังไม่มีการตั้งเตือน</div>';
@@ -469,7 +484,7 @@
       }
       list.innerHTML = alerts.map(a => `
         <div class="alert-row ${a.triggered ? 'triggered' : ''}">
-          <span>${a.cond === 'above' ? '🟢 ทะลุขึ้น ≥' : '🔴 หลุดลง ≤'} <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</span>
+          <span>${a.cond === 'above' ? '🟢 ≥' : '🔴 ≤'} <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</span>
           <button class="del-btn" onclick="removeAlert('${a.id}')">✕</button>
         </div>
       `).join('');
@@ -481,131 +496,101 @@
         if (a.triggered) return;
         const hit = (a.cond === 'above' && currentPrice >= a.price) || (a.cond === 'below' && currentPrice <= a.price);
         if (hit) {
-          a.triggered = true;
-          changed = true;
+          a.triggered = true; changed = true;
           playAlertSound();
           if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
-          alert(`🔔 XAU/USD Alert!\nราคา${a.cond === 'above' ? 'ทะลุขึ้น ≥ ' : 'หลุดลง ≤ '}${a.price.toFixed(2)}\n(ราคาปัจจุบัน: ${currentPrice.toFixed(2)})`);
+          alert(`🔔 XAU/USD Alert!\nราคา${a.cond === 'above' ? 'ทะลุขึ้น ≥ ' : 'หลุดลง ≤ '}${a.price.toFixed(2)}`);
         }
       });
       if (changed) saveAlerts();
     }
 
-    // UI Menus
+    // Indicators Menu
     function renderIndicatorMenus() {
       document.getElementById('mainIndGrid').innerHTML = MAIN_INDICATORS.map(name => `
         <div class="ind-card ${activeMainInds.has(name) ? 'active' : ''}" onclick="toggleMainInd('${name}')">
-          <span>${name}</span>
-          <button class="gear-btn" onclick="event.stopPropagation(); editIndParams('${name}', true)">⚙️</button>
-        </div>
-      `).join('');
-
+          <span>${name}</span><button class="gear-btn" onclick="event.stopPropagation(); editIndParams('${name}', true)">⚙️</button>
+        </div>`).join('');
       document.getElementById('subIndGrid').innerHTML = SUB_INDICATORS.map(name => `
         <div class="ind-card ${activeSubInds.has(name) ? 'active' : ''}" onclick="toggleSubInd('${name}')">
-          <span>${name}</span>
-          <button class="gear-btn" onclick="event.stopPropagation(); editIndParams('${name}', false)">⚙️</button>
-        </div>
-      `).join('');
+          <span>${name}</span><button class="gear-btn" onclick="event.stopPropagation(); editIndParams('${name}', false)">⚙️</button>
+        </div>`).join('');
     }
 
     function editIndParams(name, isMain) {
       const current = getIndParams(name) || [14];
-      const input = prompt(`ตั้งค่าพารามิเตอร์สำหรับ ${name}\n(ใส่ตัวเลขคั่นด้วยลูกน้ำ เช่น ${current.join(', ')}):`, current.join(', '));
+      const input = prompt(`ตั้งค่า ${name} (คั่นด้วยลูกน้ำ):`, current.join(', '));
       if (!input) return;
       const parsed = input.split(',').map(v => parseFloat(v.trim())).filter(n => !isNaN(n) && n > 0);
       if (parsed.length === 0) return;
       savedParams[name] = parsed;
       localStorage.setItem('ind_params', JSON.stringify(savedParams));
-      if (isMain && activeMainInds.has(name)) {
-        chart.overrideIndicator({ name, calcParams: parsed }, 'candle_pane');
-      } else if (!isMain && activeSubInds.has(name)) {
-        chart.overrideIndicator({ name, calcParams: parsed }, activeSubInds.get(name));
-      }
+      if (isMain && activeMainInds.has(name)) chart.overrideIndicator({ name, calcParams: parsed }, 'candle_pane');
+      else if (!isMain && activeSubInds.has(name)) chart.overrideIndicator({ name, calcParams: parsed }, activeSubInds.get(name));
     }
 
     function toggleMainInd(name) {
-      if (activeMainInds.has(name)) {
-        chart.removeIndicator('candle_pane', name);
-        activeMainInds.delete(name);
-      } else {
-        const params = getIndParams(name);
-        chart.createIndicator(params ? { name, calcParams: params } : name, true, { id: 'candle_pane' });
+      if (activeMainInds.has(name)) { chart.removeIndicator('candle_pane', name); activeMainInds.delete(name); }
+      else {
+        const p = getIndParams(name);
+        chart.createIndicator(p ? { name, calcParams: p } : name, true, { id: 'candle_pane' });
         activeMainInds.add(name);
       }
       renderIndicatorMenus();
     }
 
     function toggleSubInd(name) {
-      if (activeSubInds.has(name)) {
-        chart.removeIndicator(activeSubInds.get(name), name);
-        activeSubInds.delete(name);
-      } else {
-        const params = getIndParams(name);
-        activeSubInds.set(name, chart.createIndicator(params ? { name, calcParams: params } : name, false));
+      if (activeSubInds.has(name)) { chart.removeIndicator(activeSubInds.get(name), name); activeSubInds.delete(name); }
+      else {
+        const p = getIndParams(name);
+        activeSubInds.set(name, chart.createIndicator(p ? { name, calcParams: p } : name, false));
       }
       renderIndicatorMenus();
     }
 
     function clearAllIndicators() {
-      activeMainInds.forEach(name => chart.removeIndicator('candle_pane', name));
-      activeMainInds.clear();
-      activeSubInds.forEach((paneId, name) => chart.removeIndicator(paneId, name));
-      activeSubInds.clear();
-      renderIndicatorMenus();
-      closeModal('indModal');
+      activeMainInds.forEach(name => chart.removeIndicator('candle_pane', name)); activeMainInds.clear();
+      activeSubInds.forEach((paneId, name) => chart.removeIndicator(paneId, name)); activeSubInds.clear();
+      renderIndicatorMenus(); closeModal('indModal');
     }
 
-    function startDraw(overlayName) { chart.createOverlay(overlayName); closeModal('drawModal'); }
-    function clearAllDrawings() { chart.removeOverlay(); closeModal('drawModal'); }
     function openModal(id) { document.getElementById(id).classList.add('show'); }
     function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
-    // API Key
+    // API Key & Data
     function getApiKey(forceAsk = false) {
       let key = localStorage.getItem('twelvedata_api_key');
       if (!key || forceAsk) {
-        const input = prompt('กรุณาวาง API Key ของ Twelve Data:\n(ระบบจะบันทึกไว้เฉพาะในเครื่องนี้เท่านั้น)');
-        if (input && input.trim() !== '') {
-          key = input.trim();
-          localStorage.setItem('twelvedata_api_key', key);
-        }
+        const input = prompt('วาง API Key ของ Twelve Data:');
+        if (input && input.trim() !== '') { key = input.trim(); localStorage.setItem('twelvedata_api_key', key); }
       }
       return key;
     }
-
-    function resetApiKey() {
-      const newKey = getApiKey(true);
-      if (newKey) { API_KEY = newKey; loadHistory(currentTF); }
-    }
+    function resetApiKey() { const k = getApiKey(true); if (k) { API_KEY = k; loadHistory(currentTF); } }
 
     function setStatus(text, type = '') {
       const el = document.getElementById('status');
+      const dot = document.getElementById('statusDot');
       el.textContent = text;
       el.className = 'status ' + type;
+      dot.className = 'dot ' + type;
     }
 
     function tfToMs(tf) {
       const map = {
-        '1min': 60000, '3min': 180000, '5min': 300000, '15min': 900000,
-        '30min': 1800000, '45min': 2700000, '1h': 3600000, '2h': 7200000,
-        '4h': 14400000, '8h': 28800000, '1day': 86400000, '1week': 604800000, '1month': 2592000000
+        '1min': 60000, '3min': 180000, '5min': 300000, '15min': 900000, '30min': 1800000,
+        '1h': 3600000, '2h': 7200000, '4h': 14400000, '1day': 86400000, '1week': 604800000
       };
       return map[tf] || 300000;
     }
 
     function parseTimestamp(datetimeStr) {
-      const safeStr = datetimeStr.includes(' ')
-        ? datetimeStr.replace(' ', 'T') + 'Z'
-        : datetimeStr + 'T00:00:00Z';
+      const safeStr = datetimeStr.includes(' ') ? datetimeStr.replace(' ', 'T') + 'Z' : datetimeStr + 'T00:00:00Z';
       return Date.parse(safeStr);
     }
 
     async function loadHistory(tf) {
-      if (!API_KEY) {
-        API_KEY = getApiKey();
-        if (!API_KEY) { setStatus('กดปุ่ม 🔑 เพื่อใส่ API Key', 'error'); return; }
-      }
-
+      if (!API_KEY) { API_KEY = getApiKey(); if (!API_KEY) { setStatus('กด 🔑 เพื่อใส่ API Key', 'error'); return; } }
       setStatus('กำลังโหลดกราฟ...');
       try {
         const apiInterval = tf === '3min' ? '1min' : tf;
@@ -613,11 +598,7 @@
         const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(SYMBOL)}&interval=${apiInterval}&outputsize=${outputSize}&apikey=${encodeURIComponent(API_KEY)}`;
         const res = await fetch(url);
         const json = await res.json();
-
-        if (!json.values || !Array.isArray(json.values)) {
-          setStatus(json.message || 'API Key ไม่ถูกต้อง / เครดิตเต็ม', 'error');
-          return;
-        }
+        if (!json.values || !Array.isArray(json.values)) { setStatus(json.message || 'API Key ไม่ถูกต้อง / เครดิตเต็ม', 'error'); return; }
 
         const klineData = json.values.slice().reverse().map(item => ({
           timestamp: parseTimestamp(item.datetime),
@@ -628,19 +609,14 @@
 
         let finalData = klineData;
         if (tf === '3min') {
-          const grouped = [];
-          const step = 180000;
+          const grouped = [], step = 180000;
           for (const bar of klineData) {
             const bucket = Math.floor(bar.timestamp / step) * step;
             const prev = grouped[grouped.length - 1];
             if (prev && prev.timestamp === bucket) {
-              prev.high = Math.max(prev.high, bar.high);
-              prev.low = Math.min(prev.low, bar.low);
-              prev.close = bar.close;
-              prev.volume += bar.volume;
-            } else {
-              grouped.push({ ...bar, timestamp: bucket });
-            }
+              prev.high = Math.max(prev.high, bar.high); prev.low = Math.min(prev.low, bar.low);
+              prev.close = bar.close; prev.volume += bar.volume;
+            } else grouped.push({ ...bar, timestamp: bucket });
           }
           finalData = grouped;
         }
@@ -650,30 +626,20 @@
         lastBar = { ...finalData[finalData.length - 1] };
         document.getElementById('livePrice').textContent = lastBar.close.toFixed(2);
         connectWebSocket();
-      } catch (err) {
-        setStatus('Error: ' + err.message, 'error');
-      }
+      } catch (err) { setStatus('Error: ' + err.message, 'error'); }
     }
 
     function connectWebSocket() {
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-      }
+      if (ws) { ws.onclose = null; ws.close(); }
       clearInterval(wsHeartbeat);
       clearTimeout(wsReconnectTimer);
 
       ws = new WebSocket(`wss://ws.twelvedata.com/v1/quotes/price?apikey=${encodeURIComponent(API_KEY)}`);
-
       ws.onopen = () => {
         ws.send(JSON.stringify({ action: 'subscribe', params: { symbols: SYMBOL } }));
-        setStatus('Live • Real-time', 'online');
-
-        // ส่ง heartbeat ทุก 10 วินาที กันเน็ตมือถือตัดเงียบๆ
+        setStatus('Real-time', 'online');
         wsHeartbeat = setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ action: 'heartbeat' }));
-          }
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: 'heartbeat' }));
         }, 10000);
       };
 
@@ -681,21 +647,16 @@
         const data = JSON.parse(event.data);
         if (data.event === 'price' && data.price) {
           const price = parseFloat(data.price);
-
           const priceEl = document.getElementById('livePrice');
           const prevPrice = parseFloat(priceEl.textContent) || price;
           priceEl.textContent = price.toFixed(2);
           priceEl.style.color = price >= prevPrice ? '#26a69a' : '#ef5350';
-
           checkAlerts(price);
 
           if (!lastBar) return;
-          const intervalMs = tfToMs(currentTF);
-          const nowMs = Date.now();
-
+          const intervalMs = tfToMs(currentTF), nowMs = Date.now();
           if (nowMs >= lastBar.timestamp + intervalMs) {
-            const nextTs = lastBar.timestamp + intervalMs;
-            lastBar = { timestamp: nextTs, open: price, high: price, low: price, close: price, volume: 0 };
+            lastBar = { timestamp: lastBar.timestamp + intervalMs, open: price, high: price, low: price, close: price, volume: 0 };
           } else {
             lastBar.close = price;
             lastBar.high = Math.max(lastBar.high, price);
@@ -705,47 +666,33 @@
         }
       };
 
-      ws.onerror = () => setStatus('WebSocket ขัดข้อง กำลังต่อใหม่...', 'error');
-
-      // ถ้าหลุด ให้ต่อใหม่อัตโนมัติใน 3 วินาที
+      ws.onerror = () => setStatus('กำลังต่อใหม่...', 'error');
       ws.onclose = () => {
         clearInterval(wsHeartbeat);
-        setStatus('ขาดการเชื่อมต่อ กำลังต่อใหม่...', 'error');
+        setStatus('ขาดการเชื่อมต่อ ต่อใหม่...', 'error');
         wsReconnectTimer = setTimeout(connectWebSocket, 3000);
       };
     }
 
-    // เวลาสลับกลับเข้ามาที่แอปบนมือถือ ให้ต่อ WebSocket ใหม่ทันทีถ้ามันหลุด
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        if (!ws || ws.readyState !== WebSocket.OPEN) {
-          connectWebSocket();
-        }
-      }
+      if (document.visibilityState === 'visible' && (!ws || ws.readyState !== WebSocket.OPEN)) connectWebSocket();
     });
 
     function changeTF(tf, btnEl) {
-      document.querySelectorAll('.controls .btn:not(.tool-btn):not(.draw-btn):not(.alert-btn)').forEach(b => b.classList.remove('tf-active'));
-      btnEl.classList.add('tf-active');
+      document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+      btnEl.classList.add('active');
       currentTF = tf;
       loadHistory(tf);
     }
 
     window.addEventListener('resize', () => chart.resize());
-
-    // โหลดค่าที่เคยบันทึกไว้ตอนเปิดแอป
     renderIndicatorMenus();
     const savedUrl = getRenderUrl();
-    if (savedUrl && document.getElementById('renderUrl')) {
-      document.getElementById('renderUrl').value = savedUrl;
-    }
+    if (savedUrl && document.getElementById('renderUrl')) document.getElementById('renderUrl').value = savedUrl;
     renderAlerts();
     loadHistory(currentTF);
 
-    // ลงทะเบียน Service Worker สำหรับติดตั้งเป็นแอป (PWA)
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js');
-    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   </script>
 </body>
 </html>
