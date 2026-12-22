@@ -273,7 +273,7 @@
         <span class="live-dot" id="liveDot"></span>
         <span>XAUUSD, <span id="chartTfTitle">M5</span></span>
       </div>
-      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v4...</div>
+      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v5...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
     </div>
     <div class="mt5-price-wrap">
@@ -444,7 +444,8 @@
 
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
     const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'RSI', 'KDJ', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
-    const activeMainInds = new Set(['EMA']);
+    // เอา EMA ออกจากค่าเริ่มต้นตอนเปิดแอป
+    const activeMainInds = new Set();
     const activeSubInds = new Map();
     const savedParams = JSON.parse(localStorage.getItem('ind_params') || '{}');
     const DEFAULT_PARAMS = {
@@ -480,6 +481,12 @@
         crosshair: {
           horizontal: { line: { color: '#6b7280' }, text: { backgroundColor: '#2f80ed', color: '#fff' } },
           vertical: { line: { color: '#6b7280' }, text: { backgroundColor: '#2f80ed', color: '#fff' } }
+        },
+        separator: {
+          size: 2,
+          color: '#2a2e39',
+          fill: true,
+          activeBackgroundColor: 'rgba(47, 128, 237, 0.45)'
         }
       }
     });
@@ -577,7 +584,7 @@
     chartEl.addEventListener('touchmove', (e) => {
       if (!isPanningY || isDraggingY || e.touches.length !== 1) return;
       const deltaY = e.touches[0].clientY - panStartY;
-      if (Math.abs(deltaY) < 8) return; // ให้เลื่อนซ้าย-ขวาได้ปกติ
+      if (Math.abs(deltaY) < 8) return;
       const shift = deltaY * 0.0018;
       gapTop = Math.min(0.85, Math.max(-0.35, panStartTop + shift));
       gapBottom = Math.min(0.85, Math.max(-0.35, panStartBottom - shift));
@@ -654,15 +661,20 @@
       }
     });
 
-    // เปิดใช้งานอัตโนมัติ: EMA บนกราฟหลัก + STO (9,3,3) + RSI (14) ด้านล่าง
-    const initEma = getIndParams('EMA');
-    chart.createIndicator(initEma ? { name: 'EMA', calcParams: initEma } : 'EMA', false, { id: 'candle_pane' });
-
+    // เปิดใช้งานอัตโนมัติเฉพาะ STO (9,3,3) และ RSI (14) พร้อมเปิด dragEnabled: true ให้ลากปรับขนาดกรอบได้
     const stoParams = getIndParams('STO') || [9, 3, 3];
-    activeSubInds.set('STO', chart.createIndicator({ name: 'STO', calcParams: stoParams }, false, { height: 95 }));
+    activeSubInds.set('STO', chart.createIndicator(
+      { name: 'STO', calcParams: stoParams },
+      false,
+      { height: 95, minHeight: 45, dragEnabled: true }
+    ));
 
     const rsiParams = getIndParams('RSI') || [14];
-    activeSubInds.set('RSI', chart.createIndicator({ name: 'RSI', calcParams: rsiParams }, false, { height: 95 }));
+    activeSubInds.set('RSI', chart.createIndicator(
+      { name: 'RSI', calcParams: rsiParams },
+      false,
+      { height: 95, minHeight: 45, dragEnabled: true }
+    ));
 
     // ตัวนับเวลาถอยหลังปิดแท่งเทียน
     function updateCandleCountdown() {
@@ -790,7 +802,7 @@
     }
     function toggleSubInd(n) {
       if (activeSubInds.has(n)) { chart.removeIndicator(activeSubInds.get(n), n); activeSubInds.delete(n); }
-      else { const p = getIndParams(n); activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: 95 })); }
+      else { const p = getIndParams(n); activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: 95, minHeight: 45, dragEnabled: true })); }
       renderIndMenus();
     }
     function clearAllIndicators() {
