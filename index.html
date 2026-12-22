@@ -271,6 +271,8 @@
     let API_KEY = '';
     let currentTF = '5min';
     let ws = null;
+    let wsHeartbeat = null;
+    let wsReconnectTimer = null;
     let lastBar = null;
 
     // โหลดรายการ Alerts จากเครื่อง
@@ -654,12 +656,25 @@
     }
 
     function connectWebSocket() {
-      if (ws) ws.close();
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+      }
+      clearInterval(wsHeartbeat);
+      clearTimeout(wsReconnectTimer);
+
       ws = new WebSocket(`wss://ws.twelvedata.com/v1/quotes/price?apikey=${encodeURIComponent(API_KEY)}`);
 
       ws.onopen = () => {
         ws.send(JSON.stringify({ action: 'subscribe', params: { symbols: SYMBOL } }));
         setStatus('Live • Real-time', 'online');
+
+        // ส่ง heartbeat ทุก 10 วินาที กันเน็ตมือถือตัดเงียบๆ
+        wsHeartbeat = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: 'heartbeat' }));
+          }
+        }, 10000);
       };
 
       ws.onmessage = (event) => {
@@ -678,7 +693,6 @@
           const intervalMs = tfToMs(currentTF);
           const nowMs = Date.now();
 
-          // ใช้เวลาของแท่งล่าสุดจากกราฟเป็นหลัก เพื่อไม่ให้ Timezone ขัดกัน
           if (nowMs >= lastBar.timestamp + intervalMs) {
             const nextTs = lastBar.timestamp + intervalMs;
             lastBar = { timestamp: nextTs, open: price, high: price, low: price, close: price, volume: 0 };
@@ -691,8 +705,24 @@
         }
       };
 
-      ws.onerror = () => setStatus('WebSocket ขัดข้อง', 'error');
+      ws.onerror = () => setStatus('WebSocket ขัดข้อง กำลังต่อใหม่...', 'error');
+
+      // ถ้าหลุด ให้ต่อใหม่อัตโนมัติใน 3 วินาที
+      ws.onclose = () => {
+        clearInterval(wsHeartbeat);
+        setStatus('ขาดการเชื่อมต่อ กำลังต่อใหม่...', 'error');
+        wsReconnectTimer = setTimeout(connectWebSocket, 3000);
+      };
     }
+
+    // เวลาสลับกลับเข้ามาที่แอปบนมือถือ ให้ต่อ WebSocket ใหม่ทันทีถ้ามันหลุด
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          connectWebSocket();
+        }
+      }
+    });
 
     function changeTF(tf, btnEl) {
       document.querySelectorAll('.controls .btn:not(.tool-btn):not(.draw-btn):not(.alert-btn)').forEach(b => b.classList.remove('tf-active'));
