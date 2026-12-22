@@ -1,2 +1,6 @@
 flask
+flask-cors
 requests
+cryptography
+websocket-client
+gunicorn
