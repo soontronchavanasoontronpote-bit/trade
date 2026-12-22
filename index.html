@@ -666,9 +666,6 @@
         const data = JSON.parse(event.data);
         if (data.event === 'price' && data.price) {
           const price = parseFloat(data.price);
-          const nowMs = Date.now();
-          const intervalMs = tfToMs(currentTF);
-          const bucketTs = Math.floor(nowMs / intervalMs) * intervalMs;
 
           const priceEl = document.getElementById('livePrice');
           const prevPrice = parseFloat(priceEl.textContent) || price;
@@ -677,12 +674,18 @@
 
           checkAlerts(price);
 
-          if (lastBar && lastBar.timestamp === bucketTs) {
+          if (!lastBar) return;
+          const intervalMs = tfToMs(currentTF);
+          const nowMs = Date.now();
+
+          // ใช้เวลาของแท่งล่าสุดจากกราฟเป็นหลัก เพื่อไม่ให้ Timezone ขัดกัน
+          if (nowMs >= lastBar.timestamp + intervalMs) {
+            const nextTs = lastBar.timestamp + intervalMs;
+            lastBar = { timestamp: nextTs, open: price, high: price, low: price, close: price, volume: 0 };
+          } else {
             lastBar.close = price;
             lastBar.high = Math.max(lastBar.high, price);
             lastBar.low = Math.min(lastBar.low, price);
-          } else {
-            lastBar = { timestamp: bucketTs, open: price, high: price, low: price, close: price, volume: 0 };
           }
           chart.updateData(lastBar);
         }
