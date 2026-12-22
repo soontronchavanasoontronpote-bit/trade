@@ -262,7 +262,7 @@
     <div id="chart"></div>
   </div>
 
-  <!-- หน้า 2: Quotes (ตารางราคาแบบ MT5) -->
+  <!-- หน้า 2: Quotes -->
   <div class="view-page" id="page-quotes">
     <div class="card-title" style="margin-bottom:10px;">Quotes (Live)</div>
     <div class="quote-row" onclick="switchTab('chart')">
@@ -283,7 +283,7 @@
     </div>
   </div>
 
-  <!-- หน้า 3: Alerts (จัดการ Alert & Telegram Render) -->
+  <!-- หน้า 3: Alerts -->
   <div class="view-page" id="page-alerts">
     <div class="card">
       <div class="card-title">Telegram Bot 24 ชม. (Render URL)</div>
@@ -343,7 +343,7 @@
     </button>
   </div>
 
-  <!-- Modal: Timeframe (สไตล์วงล้อ/ปุ่ม MT5) -->
+  <!-- Modal: Timeframe -->
   <div class="modal-overlay" id="tfModal" onclick="if(event.target===this) closeModal('tfModal')">
     <div class="modal-box">
       <div class="modal-head">
@@ -412,13 +412,13 @@
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
 
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
-    const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'KDJ', 'RSI', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
+    const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'RSI', 'KDJ', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
     const activeMainInds = new Set(['EMA']);
     const activeSubInds = new Map();
     const savedParams = JSON.parse(localStorage.getItem('ind_params') || '{}');
     const DEFAULT_PARAMS = {
       MA:[5,10,30,60], EMA:[6,12,20], SMA:[12,2], BBI:[3,6,12,24],
-      BOLL:[20,2], SAR:[2,2,20], MACD:[12,26,9], STO:[14,3,3], KDJ:[9,3,3], RSI:[6,12,24], VOL:[5,10,20]
+      BOLL:[20,2], SAR:[2,2,20], MACD:[12,26,9], STO:[9,3,3], KDJ:[9,3,3], RSI:[14], VOL:[5,10,20]
     };
     const getIndParams = (n) => savedParams[n] || DEFAULT_PARAMS[n] || null;
 
@@ -447,10 +447,16 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
-    // STO Indicator
+    // 1) ลงทะเบียน Stochastic (9, 3, 3) พร้อมเส้นระดับ 80 / 20
     klinecharts.registerIndicator({
-      name: 'STO', shortName: 'STO', calcParams: [14,3,3],
-      figures: [{ key: 'k', title: '%K: ', type: 'line' }, { key: 'd', title: '%D: ', type: 'line' }],
+      name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
+      minValue: 0, maxValue: 100,
+      figures: [
+        { key: 'k', title: '%K: ', type: 'line', styles: () => ({ color: '#2f80ed', size: 1.5 }) },
+        { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) },
+        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
+        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
+      ],
       calc: (dataList, indicator) => {
         const [kLen, kSmooth, dSmooth] = indicator.calcParams;
         const rawK = dataList.map((d, i) => {
@@ -466,12 +472,57 @@
           return c === p ? s / p : null;
         });
         const sk = sma(rawK, kSmooth), sd = sma(sk, dSmooth);
-        return dataList.map((_, i) => ({ k: sk[i] ?? undefined, d: sd[i] ?? undefined }));
+        return dataList.map((_, i) => ({ k: sk[i] ?? undefined, d: sd[i] ?? undefined, ob: 80, os: 20 }));
       }
     });
 
+    // 2) ลงทะเบียน RSI (14) พร้อมเส้นระดับ 70 / 30
+    klinecharts.registerIndicator({
+      name: 'RSI', shortName: 'RSI', calcParams: [14],
+      minValue: 0, maxValue: 100,
+      figures: [
+        { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) },
+        { key: 'ob', title: 'OB: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) },
+        { key: 'os', title: 'OS: ', type: 'line', styles: () => ({ color: '#7f8694', style: 'dashed', dashedValue: [3, 3], size: 1 }) }
+      ],
+      calc: (dataList, indicator) => {
+        const period = indicator.calcParams[0] || 14;
+        const result = [];
+        let sumGain = 0, sumLoss = 0;
+        for (let i = 0; i < dataList.length; i++) {
+          if (i === 0) { result.push({ ob: 70, os: 30 }); continue; }
+          const diff = dataList[i].close - dataList[i - 1].close;
+          const gain = diff > 0 ? diff : 0;
+          const loss = diff < 0 ? -diff : 0;
+          if (i <= period) {
+            sumGain += gain; sumLoss += loss;
+            if (i === period) {
+              const avgG = sumGain / period, avgL = sumLoss / period;
+              const rs = avgL === 0 ? 100 : avgG / avgL;
+              result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
+            } else {
+              result.push({ ob: 70, os: 30 });
+            }
+          } else {
+            sumGain = ((sumGain * (period - 1)) + gain) / period;
+            sumLoss = ((sumLoss * (period - 1)) + loss) / period;
+            const rs = sumLoss === 0 ? 100 : sumGain / sumLoss;
+            result.push({ rsi: 100 - (100 / (1 + rs)), ob: 70, os: 30 });
+          }
+        }
+        return result;
+      }
+    });
+
+    // เปิดใช้งานอัตโนมัติ: EMA บนกราฟหลัก + STO (9,3,3) + RSI (14) ด้านล่าง
     const initEma = getIndParams('EMA');
     chart.createIndicator(initEma ? { name: 'EMA', calcParams: initEma } : 'EMA', false, { id: 'candle_pane' });
+
+    const stoParams = getIndParams('STO') || [9, 3, 3];
+    activeSubInds.set('STO', chart.createIndicator({ name: 'STO', calcParams: stoParams }, false, { height: 95 }));
+
+    const rsiParams = getIndParams('RSI') || [14];
+    activeSubInds.set('RSI', chart.createIndicator({ name: 'RSI', calcParams: rsiParams }, false, { height: 95 }));
 
     // ตัวนับเวลาถอยหลังปิดแท่งเทียน
     function updateCandleCountdown() {
@@ -599,7 +650,7 @@
     }
     function toggleSubInd(n) {
       if (activeSubInds.has(n)) { chart.removeIndicator(activeSubInds.get(n), n); activeSubInds.delete(n); }
-      else { const p = getIndParams(n); activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false)); }
+      else { const p = getIndParams(n); activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: 95 })); }
       renderIndMenus();
     }
     function clearAllIndicators() {
