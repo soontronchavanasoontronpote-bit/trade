@@ -75,11 +75,16 @@
       position: absolute;
       top: 0;
       right: 0;
-      width: 68px;
-      height: 62%;
-      z-index: 15;
+      width: 72px;
+      height: 60%;
+      z-index: 25;
       touch-action: none;
       cursor: ns-resize;
+      background: transparent;
+    }
+    #yAxisDragZone.dragging {
+      background: rgba(47, 128, 237, 0.12);
+      border-left: 1px dashed #2f80ed;
     }
 
     .mt5-overlay-info {
@@ -98,7 +103,7 @@
     .mt5-price-wrap {
       position: absolute;
       top: 6px;
-      right: 68px;
+      right: 74px;
       z-index: 5;
       pointer-events: none;
       text-align: right;
@@ -268,7 +273,7 @@
         <span class="live-dot" id="liveDot"></span>
         <span>XAUUSD, <span id="chartTfTitle">M5</span></span>
       </div>
-      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting...</div>
+      <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting v3...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
     </div>
     <div class="mt5-price-wrap">
@@ -480,86 +485,91 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
-    // ระบบลากแถบราคาด้านขวาเพื่อย่อ/ขยายกราฟ (เหมือน MT5)
-    let yScaleRatio = 1.0; // 1.0 = Auto-Scale ปกติ, >1.0 = ย่อกราฟ, <1.0 = ขยายกราฟ
+    // ระบบลากแถบราคาด้านขวาเพื่อย่อ/ขยายกราฟ (ใช้ gap ของ KLineCharts 9.8.12)
+    let gapTop = 0.2;
+    let gapBottom = 0.1;
     let isDraggingY = false;
     let dragStartY = 0;
-    let dragStartRatio = 1.0;
+    let startGapTop = 0.2;
+    let startGapBottom = 0.1;
     let lastTapTime = 0;
 
-    function applyYAxisScale() {
-      if (Math.abs(yScaleRatio - 1.0) < 0.02) {
-        chart.setPaneOptions({ id: 'candle_pane', axisOptions: { customCreateTicks: undefined } });
-        chart.setStyles({ yAxis: { type: 'normal' } });
-        return;
-      }
-      const dataList = chart.getDataList();
-      if (!dataList || dataList.length === 0) return;
-
-      const visibleRange = chart.getVisibleRange();
-      const from = Math.max(0, visibleRange.from);
-      const to = Math.min(dataList.length - 1, visibleRange.to);
-      let minP = Infinity, maxP = -Infinity;
-      for (let i = from; i <= to; i++) {
-        if (dataList[i]) {
-          minP = Math.min(minP, dataList[i].low);
-          maxP = Math.max(maxP, dataList[i].high);
-        }
-      }
-      if (!isFinite(minP) || !isFinite(maxP) || minP === maxP) return;
-
-      const mid = (minP + maxP) / 2;
-      const halfSpan = ((maxP - minP) / 2) * yScaleRatio;
-      const newMin = mid - halfSpan;
-      const newMax = mid + halfSpan;
-
-      chart.setPaneOptions({
-        id: 'candle_pane',
-        axisOptions: {
-          minValue: newMin,
-          maxValue: newMax
-        }
-      });
-    }
-
     function resetYAxisScale() {
-      yScaleRatio = 1.0;
+      gapTop = 0.2;
+      gapBottom = 0.1;
       chart.setPaneOptions({
         id: 'candle_pane',
-        axisOptions: { minValue: undefined, maxValue: undefined }
+        gap: { top: gapTop, bottom: gapBottom }
       });
     }
 
     const dragZone = document.getElementById('yAxisDragZone');
-    dragZone.addEventListener('pointerdown', (e) => {
+    dragZone.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
       const now = Date.now();
       if (now - lastTapTime < 300) {
-        // Double Tap ที่แถบราคาเพื่อรีเซ็ต Auto-Scale
         resetYAxisScale();
         lastTapTime = 0;
+        e.preventDefault();
         return;
       }
       lastTapTime = now;
       isDraggingY = true;
-      dragStartY = e.clientY;
-      dragStartRatio = yScaleRatio;
-      dragZone.setPointerCapture(e.pointerId);
+      dragStartY = e.touches[0].clientY;
+      startGapTop = gapTop;
+      startGapBottom = gapBottom;
+      dragZone.classList.add('dragging');
+      e.preventDefault();
+    }, { passive: false });
+
+    dragZone.addEventListener('touchmove', (e) => {
+      if (!isDraggingY || e.touches.length !== 1) return;
+      const deltaY = e.touches[0].clientY - dragStartY;
+      // ลากลง (+deltaY) = เพิ่ม gap -> ย่อกราฟเล็กลง / ลากขึ้น (-deltaY) = ลด gap -> ขยายกราฟสูงขึ้น
+      const deltaGap = deltaY * 0.002;
+      gapTop = Math.min(0.45, Math.max(0.0, startGapTop + deltaGap));
+      gapBottom = Math.min(0.45, Math.max(0.0, startGapBottom + deltaGap));
+      chart.setPaneOptions({
+        id: 'candle_pane',
+        gap: { top: gapTop, bottom: gapBottom }
+      });
+      e.preventDefault();
+    }, { passive: false });
+
+    dragZone.addEventListener('touchend', () => {
+      isDraggingY = false;
+      dragZone.classList.remove('dragging');
+    });
+    dragZone.addEventListener('touchcancel', () => {
+      isDraggingY = false;
+      dragZone.classList.remove('dragging');
     });
 
-    dragZone.addEventListener('pointermove', (e) => {
+    // รองรับเมาส์บนคอมพิวเตอร์ด้วย
+    dragZone.addEventListener('mousedown', (e) => {
+      isDraggingY = true;
+      dragStartY = e.clientY;
+      startGapTop = gapTop;
+      startGapBottom = gapBottom;
+      dragZone.classList.add('dragging');
+    });
+    window.addEventListener('mousemove', (e) => {
       if (!isDraggingY) return;
       const deltaY = e.clientY - dragStartY;
-      // ลากลง (+deltaY) = เพิ่ม ratio (ย่อกราฟ) / ลากขึ้น (-deltaY) = ลด ratio (ขยายกราฟ)
-      const factor = Math.pow(1.008, deltaY);
-      yScaleRatio = Math.min(5.0, Math.max(0.25, dragStartRatio * factor));
-      applyYAxisScale();
+      const deltaGap = deltaY * 0.002;
+      gapTop = Math.min(0.45, Math.max(0.0, startGapTop + deltaGap));
+      gapBottom = Math.min(0.45, Math.max(0.0, startGapBottom + deltaGap));
+      chart.setPaneOptions({
+        id: 'candle_pane',
+        gap: { top: gapTop, bottom: gapBottom }
+      });
     });
-
-    dragZone.addEventListener('pointerup', (e) => {
-      isDraggingY = false;
-      dragZone.releasePointerCapture(e.pointerId);
+    window.addEventListener('mouseup', () => {
+      if (isDraggingY) {
+        isDraggingY = false;
+        dragZone.classList.remove('dragging');
+      }
     });
-    dragZone.addEventListener('pointercancel', () => { isDraggingY = false; });
 
     // 1) ลงทะเบียน Stochastic (9, 3, 3) พร้อมเส้นระดับ 80 / 20
     klinecharts.registerIndicator({
