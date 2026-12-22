@@ -2,377 +2,511 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Gold Chart (PAXGUSDT)</title>
-<link rel="manifest" href="manifest.json" />
-  <!-- PWA Meta Tags สำหรับเปิดเต็มจอบน iOS และ Android -->
-  <meta name="theme-color" content="#0b0e11" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#131722" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Gold Live" />
   <meta name="mobile-web-app-capable" content="yes" />
-
-  <!-- โหลด TradingView Lightweight Charts (v4) -->
-  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-
+  <title>XAUUSD All-Indicators Pro</title>
+  <!-- ไลบรารีกราฟ KLineChart (มี Indicator และ Drawing Tools ในตัว ฟรี) -->
+  <script src="https://cdn.jsdelivr.net/npm/klinecharts/dist/umd/klinecharts.min.js"></script>
   <style>
-    :root {
-      --bg-main: #0b0e11;
-      --bg-card: #161a1e;
-      --text-primary: #eaecef;
-      --text-secondary: #848e9c;
-      --up-color: #0ecb81;
-      --down-color: #f6465d;
-      --accent: #f0b90b;
-      --border: #2b3139;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
-      background-color: var(--bg-main);
-      color: var(--text-primary);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #131722;
+      color: #d1d4dc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       display: flex;
       flex-direction: column;
-      height: 100vh;
-      height: 100dvh; /* รองรับความสูงจริงบนมือถือ */
+      height: 100dvh;
       overflow: hidden;
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
     }
 
-    /* ส่วนหัวแสดงชื่อและราคา */
-    .header {
-      padding: 12px 16px;
-      background-color: var(--bg-card);
-      border-bottom: 1px solid var(--border);
+    /* ส่วนหัว */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: #1e222d;
+      border-bottom: 1px solid #2a2e39;
+    }
+    .symbol { font-size: 15px; font-weight: 700; color: #fff; }
+    .status { font-size: 10px; color: #787b86; margin-top: 2px; }
+    .status.online { color: #26a69a; }
+    .status.error { color: #ef5350; }
+    .right-header { display: flex; align-items: center; gap: 8px; }
+    .live-price { font-size: 18px; font-weight: 700; color: #26a69a; font-variant-numeric: tabular-nums; }
+    .icon-btn {
+      background: #2a2e39;
+      border: 1px solid #363a45;
+      color: #d1d4dc;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* แถบเลือก Timeframe & เมนู */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: #131722;
+      border-bottom: 1px solid #2a2e39;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .controls::-webkit-scrollbar { display: none; }
+    .btn {
+      background: #1e222d;
+      color: #d1d4dc;
+      border: 1px solid #2a2e39;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn.tf-active { background: #2962ff; color: #fff; border-color: #2962ff; }
+    .btn.tool-btn { background: #2a2e39; border-color: #3b82f6; color: #60a5fa; }
+    .btn.draw-btn { background: #2a2e39; border-color: #f59e0b; color: #fbbf24; }
+
+    /* พื้นที่กราฟ */
+    #chart { flex: 1; width: 100%; min-height: 0; }
+
+    /* Modal หน้าต่างเลือก Indicator / Drawing Tools */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 100;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal-box {
+      background: #1e222d;
+      width: 100%;
+      max-width: 500px;
+      max-height: 75vh;
+      border-radius: 14px 14px 0 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid #2a2e39;
+    }
+    .modal-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-shrink: 0;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #2a2e39;
     }
-
-    .pair-info {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .pair-title {
-      display: flex;
-      align-items: center;
+    .modal-title { font-size: 15px; font-weight: 700; color: #fff; }
+    .close-btn { background: none; border: none; color: #9598a1; font-size: 20px; cursor: pointer; }
+    .modal-body { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .section-title { font-size: 11px; color: #787b86; text-transform: uppercase; margin-bottom: 6px; font-weight: 700; }
+    .grid-btns {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      font-size: 16px;
-      font-weight: 700;
     }
-
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background-color: var(--accent);
-      display: inline-block;
-    }
-
-    .status-dot.live {
-      background-color: var(--up-color);
-      box-shadow: 0 0 8px var(--up-color);
-    }
-
-    .pair-sub {
-      font-size: 11px;
-      color: var(--text-secondary);
-    }
-
-    .price-info {
-      text-align: right;
-    }
-
-    .current-price {
-      font-size: 20px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.3px;
-    }
-
-    .price-change {
+    .ind-item {
+      background: #131722;
+      color: #d1d4dc;
+      border: 1px solid #2a2e39;
+      padding: 9px 6px;
+      border-radius: 6px;
       font-size: 12px;
       font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .up { color: var(--up-color); }
-    .down { color: var(--down-color); }
-
-    /* แถบเลือก Timeframe */
-    .tf-bar {
-      display: flex;
-      gap: 6px;
-      padding: 8px 12px;
-      background-color: var(--bg-main);
-      border-bottom: 1px solid var(--border);
-      overflow-x: auto;
-      flex-shrink: 0;
-    }
-
-    .tf-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--text-secondary);
-      font-size: 13px;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 6px;
+      text-align: center;
       cursor: pointer;
-      transition: all 0.15s ease;
     }
-
-    .tf-btn.active {
-      background-color: var(--bg-card);
-      color: var(--accent);
-      border-color: var(--border);
+    .ind-item.active {
+      background: rgba(41, 98, 255, 0.2);
+      border-color: #2962ff;
+      color: #60a5fa;
     }
-
-    /* พื้นที่แสดงกราฟ */
-    #chart-container {
-      flex: 1;
+    .clear-btn {
+      background: rgba(239, 83, 80, 0.15);
+      border: 1px solid #ef5350;
+      color: #ef5350;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
       width: 100%;
-      position: relative;
-    }
-
-    .loading-overlay {
-      position: absolute;
-      inset: 0;
-      background: rgba(11, 14, 17, 0.75);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 14px;
-      color: var(--text-secondary);
-      z-index: 10;
-    }
-
-    .hidden {
-      display: none !important;
     }
   </style>
 </head>
 <body>
 
-  <!-- Header -->
-  <div class="header">
-    <div class="pair-info">
-      <div class="pair-title">
-        <span>PAXG / USDT</span>
-        <span id="status-dot" class="status-dot" title="Status"></span>
+  <!-- ส่วนหัว -->
+  <div class="topbar">
+    <div>
+      <div class="symbol">XAU/USD (Gold)</div>
+      <div class="status" id="status">กำลังเตรียมระบบ...</div>
+    </div>
+    <div class="right-header">
+      <div class="live-price" id="livePrice">---</div>
+      <button class="icon-btn" onclick="resetApiKey()" title="เปลี่ยน API Key">🔑</button>
+    </div>
+  </div>
+
+  <!-- แถบควบคุม -->
+  <div class="controls">
+    <button class="btn" onclick="changeTF('1min', this)">1m</button>
+    <button class="btn tf-active" onclick="changeTF('5min', this)">5m</button>
+    <button class="btn" onclick="changeTF('15min', this)">15m</button>
+    <button class="btn" onclick="changeTF('1h', this)">1H</button>
+    <button class="btn" onclick="changeTF('4h', this)">4H</button>
+    <button class="btn" onclick="changeTF('1day', this)">1D</button>
+    <button class="btn tool-btn" onclick="openModal('indModal')">ƒx Indicators</button>
+    <button class="btn draw-btn" onclick="openModal('drawModal')">✏️ วาดเส้น</button>
+  </div>
+
+  <!-- พื้นที่กราฟหลัก -->
+  <div id="chart"></div>
+
+  <!-- หน้าต่างเลือก Indicator ทั้งหมด -->
+  <div class="modal-overlay" id="indModal" onclick="if(event.target===this) closeModal('indModal')">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">เลือก Indicators (แตะเพื่อเปิด/ปิด)</span>
+        <button class="close-btn" onclick="closeModal('indModal')">✕</button>
       </div>
-      <div class="pair-sub">Gold Spot Proxy • Binance Real-time</div>
-    </div>
-    <div class="price-info">
-      <div id="current-price" class="current-price">--.--</div>
-      <div id="price-change" class="price-change">0.00%</div>
+      <div class="modal-body">
+        <div>
+          <div class="section-title">แสดงบนกราฟแท่งเทียน (Main Chart)</div>
+          <div class="grid-btns" id="mainIndGrid"></div>
+        </div>
+        <div>
+          <div class="section-title">แสดงแยกหน้าต่างด้านล่าง (Sub Pane)</div>
+          <div class="grid-btns" id="subIndGrid"></div>
+        </div>
+        <button class="clear-btn" onclick="clearAllIndicators()">ล้าง Indicators ทั้งหมด</button>
+      </div>
     </div>
   </div>
 
-  <!-- Timeframe Selector -->
-  <div class="tf-bar" id="tf-bar">
-    <button class="tf-btn" data-tf="1m">1m</button>
-    <button class="tf-btn" data-tf="5m">5m</button>
-    <button class="tf-btn active" data-tf="15m">15m</button>
-    <button class="tf-btn" data-tf="1h">1H</button>
-    <button class="tf-btn" data-tf="4h">4H</button>
-    <button class="tf-btn" data-tf="1d">1D</button>
-  </div>
-
-  <!-- Chart Area -->
-  <div id="chart-container">
-    <div id="loading" class="loading-overlay">กำลังโหลดกราฟ...</div>
+  <!-- หน้าต่างเลือกเครื่องมือวาดเส้น -->
+  <div class="modal-overlay" id="drawModal" onclick="if(event.target===this) closeModal('drawModal')">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">เครื่องมือวาดเส้น (Drawing Tools)</span>
+        <button class="close-btn" onclick="closeModal('drawModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-btns">
+          <div class="ind-item" onclick="startDraw('segment')">เส้นเทรนด์ไลน์</div>
+          <div class="ind-item" onclick="startDraw('horizontalStraightLine')">เส้นแนวนอน</div>
+          <div class="ind-item" onclick="startDraw('verticalStraightLine')">เส้นแนวตั้ง</div>
+          <div class="ind-item" onclick="startDraw('rayLine')">เส้นรังสี (Ray)</div>
+          <div class="ind-item" onclick="startDraw('parallelStraightLine')">ช่องขนาน</div>
+          <div class="ind-item" onclick="startDraw('priceChannelLine')">Channel ราคา</div>
+          <div class="ind-item" onclick="startDraw('fibonacciLine')">Fibonacci</div>
+          <div class="ind-item" onclick="startDraw('priceLine')">เส้นบอกราคา</div>
+        </div>
+        <button class="clear-btn" onclick="clearAllDrawings()">ลบเส้นที่วาดทั้งหมด</button>
+      </div>
+    </div>
   </div>
 
   <script>
-    const SYMBOL = 'PAXGUSDT';
-    let currentInterval = '15m';
+    const SYMBOL = 'XAU/USD';
+    let API_KEY = '';
+    let currentTF = '5min';
     let ws = null;
-    let lastPrice = 0;
+    let lastBar = null;
 
-    // 1. สร้าง Manifest แบบ Inline เพื่อให้รองรับ PWA โดยไม่ต้องสร้างไฟล์แยก
-    const manifest = {
-      name: "Gold Live Chart",
-      short_name: "Gold Live",
-      start_url: ".",
-      display: "standalone",
-      background_color: "#0b0e11",
-      theme_color: "#0b0e11"
-    };
-    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-    const manifestURL = URL.createObjectURL(manifestBlob);
-    const link = document.createElement('link');
-    link.rel = 'manifest';
-    link.href = manifestURL;
-    document.head.appendChild(link);
+    // รายชื่อ Indicator ทั้งหมด (รวม STO แล้ว)
+    const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
+    const SUB_INDICATORS = [
+      'VOL', 'MACD', 'STO', 'KDJ', 'RSI', 'BIAS', 'BRAR', 'CCI',
+      'DMI', 'CR', 'PSY', 'DMA', 'TRIX', 'OBV', 'VR',
+      'WR', 'MTM', 'EMV', 'ROC', 'PVT', 'AO'
+    ];
+    const activeMainInds = new Set(['EMA']);
+    const activeSubInds = new Map(); // เก็บชื่อ indicator -> paneId
 
-    // 2. ตั้งค่ากราฟ TradingView Lightweight Charts
-    const chartContainer = document.getElementById('chart-container');
-    const chart = LightweightCharts.createChart(chartContainer, {
-      layout: {
-        background: { type: 'solid', color: '#0b0e11' },
-        textColor: '#848e9c',
-        fontSize: 11,
-      },
-      grid: {
-        vertLines: { color: '#1e2329' },
-        horzLines: { color: '#1e2329' },
-      },
-      crosshair: {
-        mode: LightweightCharts.CrosshairMode.Normal,
-      },
-      rightPriceScale: {
-        borderColor: '#2b3139',
-      },
-      timeScale: {
-        borderColor: '#2b3139',
-        timeVisible: true,
-        secondsVisible: false,
-      },
-    });
-
-    const candleSeries = chart.addCandlestickSeries({
-      upColor: '#0ecb81',
-      downColor: '#f6465d',
-      borderVisible: false,
-      wickUpColor: '#0ecb81',
-      wickDownColor: '#f6465d',
-    });
-
-    // ปรับขนาดกราฟอัตโนมัติเมื่อหมุนจอหรือเปลี่ยนขนาดหน้าต่าง
-    const resizeObserver = new ResizeObserver(entries => {
-      for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        chart.applyOptions({ width, height });
+    // 1. สร้างกราฟ KLineChart ธีมมืดแบบ TradingView
+    const chart = klinecharts.init('chart', {
+      styles: {
+        grid: {
+          show: true,
+          horizontal: { color: '#1e222d' },
+          vertical: { color: '#1e222d' }
+        },
+        candle: {
+          bar: {
+            upColor: '#26a69a',
+            downColor: '#ef5350',
+            noChangeColor: '#888888',
+            upBorderColor: '#26a69a',
+            downBorderColor: '#ef5350',
+            upWickColor: '#26a69a',
+            downWickColor: '#ef5350'
+          },
+          priceMark: {
+            last: {
+              upColor: '#26a69a',
+              downColor: '#ef5350',
+              text: { color: '#FFFFFF' }
+            }
+          }
+        },
+        xAxis: { axisLine: { color: '#2a2e39' }, tickText: { color: '#9598a1' } },
+        yAxis: { axisLine: { color: '#2a2e39' }, tickText: { color: '#9598a1' } },
+        crosshair: {
+          horizontal: { line: { color: '#787b86' }, text: { backgroundColor: '#2a2e39' } },
+          vertical: { line: { color: '#787b86' }, text: { backgroundColor: '#2a2e39' } }
+        }
       }
     });
-    resizeObserver.observe(chartContainer);
 
-    // 3. ฟังก์ชันอัปเดตตัวเลขราคาบน Header
-    const priceEl = document.getElementById('current-price');
-    const changeEl = document.getElementById('price-change');
-    const statusDot = document.getElementById('status-dot');
-    const loadingEl = document.getElementById('loading');
+    // ตั้งค่าทศนิยม 2 ตำแหน่งสำหรับทองคำ
+    chart.setPriceVolumePrecision(2, 0);
 
-    function updatePriceDisplay(price) {
-      priceEl.textContent = price.toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      });
-      if (lastPrice > 0) {
-        priceEl.className = 'current-price ' + (price >= lastPrice ? 'up' : 'down');
-      }
-      lastPrice = price;
-    }
-
-    // 4. ดึงข้อมูล % เปลี่ยนแปลงใน 24 ชม.
-    async function fetch24hTicker() {
-      try {
-        const res = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${SYMBOL}`);
-        const data = await res.json();
-        const pct = parseFloat(data.priceChangePercent);
-        changeEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% (24h)`;
-        changeEl.className = 'price-change ' + (pct >= 0 ? 'up' : 'down');
-      } catch (err) {
-        console.error('Error fetching 24h ticker:', err);
-      }
-    }
-
-    // 5. โหลดแท่งเทียนย้อนหลังและเปิด WebSocket
-    async function loadChart(interval) {
-      loadingEl.classList.remove('hidden');
-      statusDot.classList.remove('live');
-
-      // ปิด WebSocket เดิมถ้ามีอยู่
-      if (ws) {
-        ws.close();
-        ws = null;
-      }
-
-      try {
-        // ดึงข้อมูลย้อนหลัง 300 แท่ง
-        const url = `https://api.binance.com/api/v3/klines?symbol=${SYMBOL}&interval=${interval}&limit=300`;
-        const res = await fetch(url);
-        const rawData = await res.json();
-
-        const candles = rawData.map(d => ({
-          time: d[0] / 1000, // แปลง ms เป็น seconds
-          open: parseFloat(d[1]),
-          high: parseFloat(d[2]),
-          low: parseFloat(d[3]),
-          close: parseFloat(d[4]),
-        }));
-
-        candleSeries.setData(candles);
-        if (candles.length > 0) {
-          updatePriceDisplay(candles[candles.length - 1].close);
+    // เพิ่ม Indicator Stochastic Oscillator (STO) แบบ %K และ %D (14, 3, 3)
+    klinecharts.registerIndicator({
+      name: 'STO',
+      shortName: 'STO',
+      calcParams: [14, 3, 3], // ค่ามาตรฐาน TradingView: %K Length, %K Smooth, %D Smooth
+      figures: [
+        { key: 'k', title: '%K: ', type: 'line' },
+        { key: 'd', title: '%D: ', type: 'line' }
+      ],
+      calc: (dataList, indicator) => {
+        const [kLen, kSmooth, dSmooth] = indicator.calcParams;
+        const rawK = [];
+        for (let i = 0; i < dataList.length; i++) {
+          if (i < kLen - 1) {
+            rawK.push(null);
+            continue;
+          }
+          let lowMin = Infinity, highMax = -Infinity;
+          for (let j = i - kLen + 1; j <= i; j++) {
+            lowMin = Math.min(lowMin, dataList[j].low);
+            highMax = Math.max(highMax, dataList[j].high);
+          }
+          const k = highMax === lowMin ? 50 : ((dataList[i].close - lowMin) / (highMax - lowMin)) * 100;
+          rawK.push(k);
         }
 
-        // เชื่อมต่อ WebSocket เพื่อรับราคาสด
-        const wsUrl = `wss://stream.binance.com:9443/ws/${SYMBOL.toLowerCase()}@kline_${interval}`;
-        ws = new WebSocket(wsUrl);
+        const sma = (arr, period) => arr.map((_, i) => {
+          if (i < period - 1) return null;
+          let sum = 0, count = 0;
+          for (let j = i - period + 1; j <= i; j++) {
+            if (arr[j] !== null) { sum += arr[j]; count++; }
+          }
+          return count === period ? sum / period : null;
+        });
 
-        ws.onopen = () => {
-          statusDot.classList.add('live');
-        };
+        const smoothK = sma(rawK, kSmooth);
+        const smoothD = sma(smoothK, dSmooth);
 
-        ws.onmessage = (event) => {
-          const message = JSON.parse(event.data);
-          const k = message.k;
-          const liveCandle = {
-            time: k.t / 1000,
-            open: parseFloat(k.o),
-            high: parseFloat(k.h),
-            low: parseFloat(k.l),
-            close: parseFloat(k.c),
-          };
-          candleSeries.update(liveCandle);
-          updatePriceDisplay(liveCandle.close);
-        };
+        return dataList.map((_, i) => ({
+          k: smoothK[i] !== null ? smoothK[i] : undefined,
+          d: smoothD[i] !== null ? smoothD[i] : undefined
+        }));
+      }
+    });
 
-        ws.onerror = () => {
-          statusDot.classList.remove('live');
-        };
+    // เปิด EMA เป็นค่าเริ่มต้น
+    chart.createIndicator('EMA', false, { id: 'candle_pane' });
 
-        ws.onclose = () => {
-          statusDot.classList.remove('live');
-        };
-      } catch (err) {
-        console.error('Error loading chart:', err);
-      } finally {
-        loadingEl.classList.add('hidden');
+    // สร้างปุ่มเลือก Indicator ใน Modal
+    function renderIndicatorMenus() {
+      const mainGrid = document.getElementById('mainIndGrid');
+      mainGrid.innerHTML = MAIN_INDICATORS.map(name => `
+        <div class="ind-item ${activeMainInds.has(name) ? 'active' : ''}" onclick="toggleMainInd('${name}')">${name}</div>
+      `).join('');
+
+      const subGrid = document.getElementById('subIndGrid');
+      subGrid.innerHTML = SUB_INDICATORS.map(name => `
+        <div class="ind-item ${activeSubInds.has(name) ? 'active' : ''}" onclick="toggleSubInd('${name}')">${name}</div>
+      `).join('');
+    }
+
+    function toggleMainInd(name) {
+      if (activeMainInds.has(name)) {
+        chart.removeIndicator('candle_pane', name);
+        activeMainInds.delete(name);
+      } else {
+        chart.createIndicator(name, true, { id: 'candle_pane' });
+        activeMainInds.add(name);
+      }
+      renderIndicatorMenus();
+    }
+
+    function toggleSubInd(name) {
+      if (activeSubInds.has(name)) {
+        const paneId = activeSubInds.get(name);
+        chart.removeIndicator(paneId, name);
+        activeSubInds.delete(name);
+      } else {
+        const paneId = chart.createIndicator(name, false);
+        activeSubInds.set(name, paneId);
+      }
+      renderIndicatorMenus();
+    }
+
+    function clearAllIndicators() {
+      activeMainInds.forEach(name => chart.removeIndicator('candle_pane', name));
+      activeMainInds.clear();
+      activeSubInds.forEach((paneId, name) => chart.removeIndicator(paneId, name));
+      activeSubInds.clear();
+      renderIndicatorMenus();
+      closeModal('indModal');
+    }
+
+    // เครื่องมือวาดเส้น
+    function startDraw(overlayName) {
+      chart.createOverlay(overlayName);
+      closeModal('drawModal');
+    }
+
+    function clearAllDrawings() {
+      chart.removeOverlay();
+      closeModal('drawModal');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('show'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+    // 2. จัดการ API Key (เก็บเฉพาะในเครื่องมือถือ)
+    function getApiKey(forceAsk = false) {
+      let key = localStorage.getItem('twelvedata_api_key');
+      if (!key || forceAsk) {
+        const input = prompt('กรุณาวาง API Key ของ Twelve Data:\n(ระบบจะบันทึกไว้เฉพาะในเครื่องนี้เท่านั้น)');
+        if (input && input.trim() !== '') {
+          key = input.trim();
+          localStorage.setItem('twelvedata_api_key', key);
+        }
+      }
+      return key;
+    }
+
+    function resetApiKey() {
+      const newKey = getApiKey(true);
+      if (newKey) {
+        API_KEY = newKey;
+        loadHistory(currentTF);
       }
     }
 
-    // 6. จัดการปุ่มเปลี่ยน Timeframe
-    const tfButtons = document.querySelectorAll('.tf-btn');
-    tfButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tf = btn.getAttribute('data-tf');
-        if (tf === currentInterval) return;
+    function setStatus(text, type = '') {
+      const el = document.getElementById('status');
+      el.textContent = text;
+      el.className = 'status ' + type;
+    }
 
-        tfButtons.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentInterval = tf;
-        loadChart(currentInterval);
-      });
-    });
+    function tfToMs(tf) {
+      const map = { '1min': 60000, '5min': 300000, '15min': 900000, '1h': 3600000, '4h': 14400000, '1day': 86400000 };
+      return map[tf] || 300000;
+    }
 
-    // เริ่มต้นทำงาน
-    loadChart(currentInterval);
-    fetch24hTicker();
-    setInterval(fetch24hTicker, 30000); // อัปเดต % 24h ทุก 30 วินาที
+    // 3. โหลดข้อมูลย้อนหลัง
+    async function loadHistory(tf) {
+      if (!API_KEY) {
+        API_KEY = getApiKey();
+        if (!API_KEY) {
+          setStatus('กดปุ่ม 🔑 เพื่อใส่ API Key', 'error');
+          return;
+        }
+      }
+
+      setStatus('กำลังโหลดกราฟ...');
+      try {
+        const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(SYMBOL)}&interval=${tf}&outputsize=300&apikey=${API_KEY}`;
+        const res = await fetch(url);
+        const json = await res.json();
+
+        if (!json.values) {
+          setStatus(json.message || 'API Key ไม่ถูกต้อง', 'error');
+          return;
+        }
+
+        const klineData = json.values.reverse().map(item => ({
+          timestamp: new Date(item.datetime.includes('T') ? item.datetime + 'Z' : item.datetime + ' 00:00:00Z').getTime(),
+          open: parseFloat(item.open),
+          high: parseFloat(item.high),
+          low: parseFloat(item.low),
+          close: parseFloat(item.close),
+          volume: parseFloat(item.volume || 0)
+        }));
+
+        chart.applyNewData(klineData);
+        lastBar = { ...klineData[klineData.length - 1] };
+        document.getElementById('livePrice').textContent = lastBar.close.toFixed(2);
+        connectWebSocket();
+      } catch (err) {
+        setStatus('เชื่อมต่อไม่สำเร็จ', 'error');
+      }
+    }
+
+    // 4. เชื่อมต่อราคา Real-time WebSocket
+    function connectWebSocket() {
+      if (ws) ws.close();
+      ws = new WebSocket(`wss://ws.twelvedata.com/v1/quotes/price?apikey=${API_KEY}`);
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ action: 'subscribe', params: { symbols: SYMBOL } }));
+        setStatus('Live • Real-time', 'online');
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.event === 'price' && data.price) {
+          const price = parseFloat(data.price);
+          const nowMs = Date.now();
+          const intervalMs = tfToMs(currentTF);
+          const bucketTs = Math.floor(nowMs / intervalMs) * intervalMs;
+
+          const priceEl = document.getElementById('livePrice');
+          const prevPrice = parseFloat(priceEl.textContent) || price;
+          priceEl.textContent = price.toFixed(2);
+          priceEl.style.color = price >= prevPrice ? '#26a69a' : '#ef5350';
+
+          if (lastBar && lastBar.timestamp === bucketTs) {
+            lastBar.close = price;
+            lastBar.high = Math.max(lastBar.high, price);
+            lastBar.low = Math.min(lastBar.low, price);
+          } else {
+            lastBar = {
+              timestamp: bucketTs,
+              open: price,
+              high: price,
+              low: price,
+              close: price,
+              volume: 0
+            };
+          }
+          chart.updateData(lastBar);
+        }
+      };
+
+      ws.onerror = () => setStatus('WebSocket ขัดข้อง', 'error');
+    }
+
+    function changeTF(tf, btnEl) {
+      document.querySelectorAll('.controls .btn:not(.tool-btn):not(.draw-btn)').forEach(b => b.classList.remove('tf-active'));
+      btnEl.classList.add('tf-active');
+      currentTF = tf;
+      loadHistory(tf);
+    }
+
+    window.addEventListener('resize', () => chart.resize());
+
+    // เริ่มทำงาน
+    renderIndicatorMenus();
+    loadHistory(currentTF);
   </script>
 </body>
 </html>
