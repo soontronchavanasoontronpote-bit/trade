@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>XAUUSD All-Indicators Pro</title>
-  <!-- ไลบรารีกราฟ KLineChart (มี Indicator และ Drawing Tools ในตัว ฟรี) -->
-  <script src="https://cdn.jsdelivr.net/npm/klinecharts/dist/umd/klinecharts.min.js"></script>
+  <!-- ล็อกเวอร์ชัน KLineChart ที่เสถียร -->
+  <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -31,7 +31,7 @@
       border-bottom: 1px solid #2a2e39;
     }
     .symbol { font-size: 15px; font-weight: 700; color: #fff; }
-    .status { font-size: 10px; color: #787b86; margin-top: 2px; }
+    .status { font-size: 10px; color: #787b86; margin-top: 2px; max-width: 220px; word-break: break-word; }
     .status.online { color: #26a69a; }
     .status.error { color: #ef5350; }
     .right-header { display: flex; align-items: center; gap: 8px; }
@@ -233,7 +233,7 @@
       'WR', 'MTM', 'EMV', 'ROC', 'PVT', 'AO'
     ];
     const activeMainInds = new Set(['EMA']);
-    const activeSubInds = new Map(); // เก็บชื่อ indicator -> paneId
+    const activeSubInds = new Map();
 
     // 1. สร้างกราฟ KLineChart ธีมมืดแบบ TradingView
     const chart = klinecharts.init('chart', {
@@ -277,7 +277,7 @@
     klinecharts.registerIndicator({
       name: 'STO',
       shortName: 'STO',
-      calcParams: [14, 3, 3], // ค่ามาตรฐาน TradingView: %K Length, %K Smooth, %D Smooth
+      calcParams: [14, 3, 3],
       figures: [
         { key: 'k', title: '%K: ', type: 'line' },
         { key: 'd', title: '%D: ', type: 'line' }
@@ -321,7 +321,6 @@
     // เปิด EMA เป็นค่าเริ่มต้น
     chart.createIndicator('EMA', false, { id: 'candle_pane' });
 
-    // สร้างปุ่มเลือก Indicator ใน Modal
     function renderIndicatorMenus() {
       const mainGrid = document.getElementById('mainIndGrid');
       mainGrid.innerHTML = MAIN_INDICATORS.map(name => `
@@ -366,7 +365,6 @@
       closeModal('indModal');
     }
 
-    // เครื่องมือวาดเส้น
     function startDraw(overlayName) {
       chart.createOverlay(overlayName);
       closeModal('drawModal');
@@ -380,7 +378,7 @@
     function openModal(id) { document.getElementById(id).classList.add('show'); }
     function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
-    // 2. จัดการ API Key (เก็บเฉพาะในเครื่องมือถือ)
+    // 2. จัดการ API Key
     function getApiKey(forceAsk = false) {
       let key = localStorage.getItem('twelvedata_api_key');
       if (!key || forceAsk) {
@@ -412,6 +410,14 @@
       return map[tf] || 300000;
     }
 
+    // แปลงวันที่จาก Twelve Data ให้รองรับเบราว์เซอร์ทุกเครื่อง
+    function parseTimestamp(datetimeStr) {
+      const safeStr = datetimeStr.includes(' ')
+        ? datetimeStr.replace(' ', 'T') + 'Z'
+        : datetimeStr + 'T00:00:00Z';
+      return Date.parse(safeStr);
+    }
+
     // 3. โหลดข้อมูลย้อนหลัง
     async function loadHistory(tf) {
       if (!API_KEY) {
@@ -424,37 +430,41 @@
 
       setStatus('กำลังโหลดกราฟ...');
       try {
-        const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(SYMBOL)}&interval=${tf}&outputsize=300&apikey=${API_KEY}`;
+        const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(SYMBOL)}&interval=${tf}&outputsize=300&apikey=${encodeURIComponent(API_KEY)}`;
         const res = await fetch(url);
         const json = await res.json();
 
-        if (!json.values) {
-          setStatus(json.message || 'API Key ไม่ถูกต้อง', 'error');
+        if (!json.values || !Array.isArray(json.values)) {
+          setStatus(json.message || 'API Key ไม่ถูกต้อง / เครดิตเต็ม', 'error');
           return;
         }
 
-        const klineData = json.values.reverse().map(item => ({
-          timestamp: new Date(item.datetime.includes('T') ? item.datetime + 'Z' : item.datetime + ' 00:00:00Z').getTime(),
-          open: parseFloat(item.open),
-          high: parseFloat(item.high),
-          low: parseFloat(item.low),
-          close: parseFloat(item.close),
-          volume: parseFloat(item.volume || 0)
-        }));
+        const klineData = json.values
+          .slice()
+          .reverse()
+          .map(item => ({
+            timestamp: parseTimestamp(item.datetime),
+            open: parseFloat(item.open),
+            high: parseFloat(item.high),
+            low: parseFloat(item.low),
+            close: parseFloat(item.close),
+            volume: parseFloat(item.volume || 0)
+          }))
+          .filter(d => !isNaN(d.timestamp) && !isNaN(d.close));
 
         chart.applyNewData(klineData);
         lastBar = { ...klineData[klineData.length - 1] };
         document.getElementById('livePrice').textContent = lastBar.close.toFixed(2);
         connectWebSocket();
       } catch (err) {
-        setStatus('เชื่อมต่อไม่สำเร็จ', 'error');
+        setStatus('Error: ' + err.message, 'error');
       }
     }
 
     // 4. เชื่อมต่อราคา Real-time WebSocket
     function connectWebSocket() {
       if (ws) ws.close();
-      ws = new WebSocket(`wss://ws.twelvedata.com/v1/quotes/price?apikey=${API_KEY}`);
+      ws = new WebSocket(`wss://ws.twelvedata.com/v1/quotes/price?apikey=${encodeURIComponent(API_KEY)}`);
 
       ws.onopen = () => {
         ws.send(JSON.stringify({ action: 'subscribe', params: { symbols: SYMBOL } }));
