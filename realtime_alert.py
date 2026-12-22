@@ -3,6 +3,7 @@ import json
 import time
 import base64
 import threading
+from datetime import datetime
 import requests
 import websocket
 from flask import Flask, request, jsonify
@@ -50,6 +51,22 @@ TF_MS = {
 
 def b64url_nopad(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+def parse_ts_ms(ts_val) -> int:
+    """แปลง timestamp ทั้งแบบ ISO string และแบบตัวเลข ให้เป็น milliseconds"""
+    if ts_val is None:
+        return int(time.time() * 1000)
+    if isinstance(ts_val, (int, float)):
+        return int(ts_val) if ts_val > 10**12 else int(ts_val * 1000)
+    s = str(ts_val).strip()
+    if s.isdigit():
+        n = int(s)
+        return n if n > 10**12 else n * 1000
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return int(dt.timestamp() * 1000)
+    except Exception:
+        return int(time.time() * 1000)
 
 def load_private_key(secret_str: str) -> Ed25519PrivateKey:
     """รองรับทั้ง PEM, base64url raw 32 bytes, หรือ hex 32 bytes"""
@@ -187,139 +204,4 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
             txt = f"🔔 XAUUSD (Exness) Alert!\nราคา{'ทะลุขึ้น ≥' if cond == 'above' else 'หลุดลง ≤'} {target:.2f}\nราคาล่าสุด (Bid): {bid:.2f}"
             send_telegram(txt)
 
-def exness_ws_loop():
-    """เชื่อมต่อ Exness WebSocket /ws/ticks แบบมี Backoff ป้องกัน HTTP 429"""
-    backoff = 30
-    while True:
-        if not (EXNESS_API_KEY and EXNESS_API_SECRET and EXNESS_ACCOUNT_ID):
-            ws_status["state"] = "missing_env"
-            ws_status["last_error"] = "EXNESS_API_KEY / SECRET / ACCOUNT_ID ไม่ครบ"
-            print(ws_status["last_error"], flush=True)
-            time.sleep(30)
-            continue
-
-        try:
-            ws_status["state"] = "discovering_ap"
-            ap_url = discover_access_point()
-            if not ap_url:
-                ws_status["state"] = "discovery_failed"
-                wait_sec = 300 if "429" in ws_status.get("last_error", "") else backoff
-                backoff = min(backoff * 2, 300)
-                print(f"Discovery failed, waiting {wait_sec}s...", flush=True)
-                time.sleep(wait_sec)
-                continue
-
-            ws_status["access_point"] = ap_url
-            ws_host = ap_url.replace("https://", "wss://").replace("http://", "ws://").rstrip("/")
-            ws_path = f"/v1/server-events/accounts/{EXNESS_ACCOUNT_ID}/ws/ticks"
-            ws_url = f"{ws_host}{ws_path}"
-            headers = sign_headers("GET", ws_path)
-            header_list = [f"{k}: {v}" for k, v in headers.items()]
-
-            def on_open(ws):
-                nonlocal backoff
-                backoff = 30
-                ws_status["state"] = "connected"
-                ws_status["last_error"] = ""
-                print("Exness WebSocket connected:", ws_url, flush=True)
-                sub_msg = {
-                    "id": "ticks-xauusd-1",
-                    "subscribe": {
-                        "event": "ticks",
-                        "instruments": ["XAUUSD"],
-                        "send-last-ticks-on-subscribe": True,
-                    },
-                }
-                ws.send(json.dumps(sub_msg))
-
-            def on_message(ws, message):
-                try:
-                    data = json.loads(message)
-                    tick = data.get("tick") or data.get("data") or data
-                    bid = tick.get("bid") or tick.get("b")
-                    ask = tick.get("ask") or tick.get("a")
-                    ts = tick.get("timestamp") or tick.get("ts") or int(time.time() * 1000)
-                    if bid is not None:
-                        bid_f = float(bid)
-                        ask_f = float(ask) if ask is not None else bid_f
-                        ts_i = int(ts) if int(ts) > 10**12 else int(ts) * 1000
-                        update_candles_and_alerts(bid_f, ask_f, ts_i)
-                except Exception as e:
-                    ws_status["last_error"] = f"parse: {e}"
-                    print("WS parse error:", e, flush=True)
-
-            def on_error(ws, error):
-                ws_status["state"] = "error"
-                ws_status["last_error"] = str(error)
-                print("Exness WS error:", error, flush=True)
-
-            def on_close(ws, code, msg):
-                ws_status["state"] = "closed"
-                if not ws_status["last_error"]:
-                    ws_status["last_error"] = f"closed ({code}): {msg}"
-                print(f"Exness WS closed ({code}): {msg}", flush=True)
-
-            ws_status["state"] = "connecting_ws"
-            ws_app = websocket.WebSocketApp(
-                ws_url,
-                header=header_list,
-                on_open=on_open,
-                on_message=on_message,
-                on_error=on_error,
-                on_close=on_close,
-            )
-            ws_app.run_forever(ping_interval=20, ping_timeout=10)
-        except Exception as e:
-            ws_status["state"] = "exception"
-            ws_status["last_error"] = str(e)
-            print("Exness WS loop error:", e, flush=True)
-
-        if "429" in ws_status.get("last_error", ""):
-            wait_sec = 300
-        else:
-            wait_sec = backoff
-            backoff = min(backoff * 2, 300)
-        ws_status["last_error"] = f"{ws_status.get('last_error', '')} | retry in {wait_sec}s"
-        print(f"Waiting {wait_sec}s before reconnect...", flush=True)
-        time.sleep(wait_sec)
-
-# เริ่มรัน WebSocket ใน Background Thread
-threading.Thread(target=exness_ws_loop, daemon=True).start()
-
-@app.route("/")
-def health():
-    return jsonify({
-        "status": "ok",
-        "source": "exness",
-        "latest_tick": latest_tick,
-        "ws_status": ws_status,
-    })
-
-@app.route("/price")
-def get_price():
-    return jsonify({
-        **latest_tick,
-        "ws_status": ws_status,
-    })
-
-@app.route("/candles")
-def get_candles():
-    tf = request.args.get("tf", "5min")
-    return jsonify({
-        "tf": tf,
-        "candles": candle_store.get(tf, []),
-    })
-
-@app.route("/alerts", methods=["GET", "POST"])
-def manage_alerts():
-    global alerts_list
-    if request.method == "POST":
-        data = request.get_json(silent=True)
-        if isinstance(data, list):
-            alerts_list = data
-        return jsonify({"ok": True, "count": len(alerts_list)})
-    return jsonify(alerts_list)
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+def exness_ws
