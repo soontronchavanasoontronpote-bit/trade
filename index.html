@@ -708,6 +708,11 @@
     }
     renderAlerts();
     loadHistory(currentTF);
+
+    // ลงทะเบียน Service Worker สำหรับติดตั้งเป็นแอป (PWA)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
   </script>
 </body>
 </html>
