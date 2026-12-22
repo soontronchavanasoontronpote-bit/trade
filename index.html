@@ -422,6 +422,14 @@
     };
     const getIndParams = (n) => savedParams[n] || DEFAULT_PARAMS[n] || null;
 
+    // ประกาศฟังก์ชันช่วยไว้ด้านบนสุด เพื่อไม่ให้เกิด Error before initialization
+    function tfToMs(tf) {
+      return {'1min':60000,'3min':180000,'5min':300000,'15min':900000,'30min':1800000,'1h':3600000,'2h':7200000,'4h':14400000,'1day':86400000,'1week':604800000}[tf] || 300000;
+    }
+    function parseTs(s) {
+      return Date.parse(s.includes(' ') ? s.replace(' ','T')+'Z' : s+'T00:00:00Z');
+    }
+
     // MT5 Classic Dark Chart Style
     const chart = klinecharts.init('chart', {
       styles: {
@@ -690,8 +698,6 @@
       if (!b) return;
       document.getElementById('ohlcText').textContent = `O:${b.open.toFixed(2)} H:${b.high.toFixed(2)} L:${b.low.toFixed(2)} C:${b.close.toFixed(2)}`;
     }
-    const tfToMs = (tf) => ({'1min':60000,'3min':180000,'5min':300000,'15min':900000,'30min':1800000,'1h':3600000,'2h':7200000,'4h':14400000,'1day':86400000,'1week':604800000}[tf]||300000);
-    const parseTs = (s) => Date.parse(s.includes(' ') ? s.replace(' ','T')+'Z' : s+'T00:00:00Z');
 
     async function loadHistory(tf) {
       if (!API_KEY) { API_KEY = getApiKey(); if (!API_KEY) { setStatus('กด 🔑 เพื่อใส่ API Key','error'); return; } }
