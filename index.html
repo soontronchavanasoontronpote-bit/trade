@@ -541,10 +541,17 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
-    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 ยาวสุดกรอบ + ตัวเลข 80 / 20 ด้านขวา
+    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 ยาวสุดกรอบ + แกนขวาสุดแสดงเฉพาะ 80 / 20
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
       minValue: 0, maxValue: 100,
+      precision: 0,
+      createTicks: ({ yAxis }) => {
+        return [
+          { coord: yAxis.convertToPixel(80), value: 80, text: '80' },
+          { coord: yAxis.convertToPixel(20), value: 20, text: '20' }
+        ];
+      },
       createTooltipDataSource: ({ indicator }) => ({
         name: indicator.shortName,
         values: []
@@ -569,14 +576,6 @@
         };
         drawHLine(80);
         drawHLine(20);
-        ctx.save();
-        ctx.font = '11px Roboto, sans-serif';
-        ctx.fillStyle = '#9ea6b5';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('80', bounding.width - 4, yAxis.convertToPixel(80));
-        ctx.fillText('20', bounding.width - 4, yAxis.convertToPixel(20));
-        ctx.restore();
         return false;
       },
       calc: (dataList, indicator) => {
@@ -600,10 +599,17 @@
       }
     });
 
-    // 2) RSI (14): เส้นประ 70/30 ยาวสุดกรอบ + ตัวเลข 70 / 30 ด้านขวา
+    // 2) RSI (14): เส้นประ 70/30 ยาวสุดกรอบ + แกนขวาสุดแสดงเฉพาะ 70 / 30
     klinecharts.registerIndicator({
       name: 'RSI', shortName: 'RSI', calcParams: [14],
       minValue: 0, maxValue: 100,
+      precision: 0,
+      createTicks: ({ yAxis }) => {
+        return [
+          { coord: yAxis.convertToPixel(70), value: 70, text: '70' },
+          { coord: yAxis.convertToPixel(30), value: 30, text: '30' }
+        ];
+      },
       createTooltipDataSource: ({ indicator }) => ({
         name: indicator.shortName,
         values: []
@@ -627,14 +633,6 @@
         };
         drawHLine(70);
         drawHLine(30);
-        ctx.save();
-        ctx.font = '11px Roboto, sans-serif';
-        ctx.fillStyle = '#9ea6b5';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('70', bounding.width - 4, yAxis.convertToPixel(70));
-        ctx.fillText('30', bounding.width - 4, yAxis.convertToPixel(30));
-        ctx.restore();
         return false;
       },
       calc: (dataList, indicator) => {
@@ -766,14 +764,14 @@
     chartEl.addEventListener('touchcancel', () => { isPanningY = false; hideCrosshairBox(); });
     chartEl.addEventListener('mouseleave', hideCrosshairBox);
 
-    // เปิดใช้งาน STO และ RSI พร้อมซ่อนตัวเลข tick เดิม (100/60/20) ด้านขวา
+    // เปิดใช้งาน STO และ RSI โดยใช้ createTicks แทนที่ตัวเลขแกนขวาสุดเป็น 80/20 และ 70/30
     activeSubInds.set('STO', chart.createIndicator(
       { name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false,
-      { height: 95, minHeight: 45, dragEnabled: true, axisOptions: { tickText: { show: false } } }
+      { height: 95, minHeight: 45, dragEnabled: true }
     ));
     activeSubInds.set('RSI', chart.createIndicator(
       { name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false,
-      { height: 95, minHeight: 45, dragEnabled: true, axisOptions: { tickText: { show: false } } }
+      { height: 95, minHeight: 45, dragEnabled: true }
     ));
 
     function updateCandleCountdown() {
@@ -902,10 +900,7 @@
       if (activeSubInds.has(n)) { chart.removeIndicator(activeSubInds.get(n), n); activeSubInds.delete(n); }
       else {
         const p = getIndParams(n);
-        const opts = (n === 'STO' || n === 'RSI')
-          ? { height: 95, minHeight: 45, dragEnabled: true, axisOptions: { tickText: { show: false } } }
-          : { height: 95, minHeight: 45, dragEnabled: true };
-        activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, opts));
+        activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: 95, minHeight: 45, dragEnabled: true }));
       }
       renderIndMenus();
     }
