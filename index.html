@@ -1236,7 +1236,7 @@
       syncChartLock();
     }
 
-    // วาดเส้นสไตล์ MT5 พร้อมแถบช่วยบอกขั้นตอน + ล็อกกราฟสนิทตอนวาด
+    // วาดเส้นสไตล์ MT5 พร้อมแถบช่วยบอกขั้นตอน + ล็อกกราฟสนิท + เปิด Magnet อัตโนมัติ
     function showDrawBanner(text) {
       document.getElementById('drawBannerText').textContent = text;
       document.getElementById('drawBanner').classList.add('show');
@@ -1263,17 +1263,22 @@
 
     function startDraw(name, label) {
       hideCrosshairBox();
+      // เปิด Magnet ให้อัตโนมัติทุกครั้งที่เลือกใช้เครื่องมือวาดเส้น
+      magnetMode = 'strong_magnet';
+      localStorage.setItem('magnet_mode', magnetMode);
+      updateMagnetUI();
+
       isDrawingActive = true;
       isManualLocked = false;
       closeModal('drawModal');
       syncChartLock();
       const id = 'draw_' + Date.now();
       activeDrawId = id;
-      showDrawBanner(`แตะวางจุดบนกราฟ: ${label}`);
+      showDrawBanner(`แตะวางจุดบนกราฟ: ${label} (Magnet ON)`);
       chart.createOverlay({
         name,
         id,
-        mode: magnetMode,
+        mode: 'strong_magnet',
         lock: false,
         onDrawStart: () => {
           isDrawingActive = true;
