@@ -70,6 +70,37 @@
     .chart-wrap { position: relative; flex: 1; width: 100%; min-height: 0; background: #000000; }
     #chart { width: 100%; height: 100%; touch-action: none; }
 
+    /* กล่องปิดทับตัวเลข 100/60/20 เดิมทางขวาสุด แล้วแสดง 80/20 (STO) และ 70/30 (RSI) แทน */
+    .axis-mask {
+      display: none;
+      position: absolute;
+      right: 0;
+      background: #000000;
+      border-left: 1px solid #262c36;
+      z-index: 15;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .axis-lbl {
+      position: absolute;
+      left: 7px;
+      transform: translateY(-50%);
+      font-size: 12px;
+      color: #7f8694;
+      font-family: Roboto, -apple-system, sans-serif;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .axis-lbl::before {
+      content: "";
+      position: absolute;
+      left: -7px;
+      top: 50%;
+      width: 4px;
+      height: 1px;
+      background: #7f8694;
+    }
+
     /* กล่องข้อมูล Stoch & RSI แบบลอยตาม Crosshair (สไตล์ MT5) */
     #mt5CrosshairBox {
       display: none;
@@ -300,6 +331,16 @@
       <div class="mt5-countdown" id="candleTimer">--:--</div>
     </div>
 
+    <!-- กล่องปิดทับตัวเลข 100/60/20 เดิมทางขวาสุด แล้วใส่ 80/20 (STO) กับ 70/30 (RSI) -->
+    <div id="stoAxisMask" class="axis-mask">
+      <div class="axis-lbl" id="stoLbl80">80</div>
+      <div class="axis-lbl" id="stoLbl20">20</div>
+    </div>
+    <div id="rsiAxisMask" class="axis-mask">
+      <div class="axis-lbl" id="rsiLbl70">70</div>
+      <div class="axis-lbl" id="rsiLbl30">30</div>
+    </div>
+
     <!-- กล่องแสดงค่า Stoch & RSI แบบลอยตามเส้น Crosshair (สไตล์ MT5) -->
     <div id="mt5CrosshairBox">
       <div class="ch-row"><span>Stoch(9,3,3):</span><span class="ch-val" id="chStoK">--</span></div>
@@ -502,6 +543,38 @@
       if (isCrosshairActive) setChartLocked(false);
     }
 
+    // ฟังก์ชันอัปเดตตำแหน่งกล่องบังตัวเลข 100/60/20 และวาง 80/20 กับ 70/30 ให้ตรงเส้นประ
+    function updateAxisMask(maskId, topLblId, botLblId, bounding, yAxis, topVal, botVal) {
+      const mask = document.getElementById(maskId);
+      const wrap = document.getElementById('page-chart');
+      if (!mask || !wrap) return;
+      const axisW = Math.max(48, wrap.clientWidth - bounding.width);
+      mask.style.display = 'block';
+      mask.style.top = bounding.top + 'px';
+      mask.style.height = bounding.height + 'px';
+      mask.style.width = axisW + 'px';
+      const elTop = document.getElementById(topLblId);
+      const elBot = document.getElementById(botLblId);
+      if (elTop) elTop.style.top = yAxis.convertToPixel(topVal) + 'px';
+      if (elBot) elBot.style.top = yAxis.convertToPixel(botVal) + 'px';
+    }
+
+    function drawDashedLevels(ctx, bounding, yAxis, levels) {
+      levels.forEach(val => {
+        const y = yAxis.convertToPixel(val);
+        if (y < 0 || y > bounding.height) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#7f8694';
+        ctx.lineWidth = 1;
+        ctx.moveTo(0, y);
+        ctx.lineTo(bounding.width, y);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
     const chart = klinecharts.init('chart', {
       styles: {
         grid: { show: false },
@@ -541,55 +614,7 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
-    // ฟังก์ชันวาดเส้นประแนวนอนสุดกรอบ + ทับตัวเลขแกนขวา (แทน 100/60/20)
-    function drawLevelsAndYAxisLabels(ctx, bounding, yAxis, levels) {
-      // 1) เส้นประแนวนอนสุดซ้าย-ขวา
-      levels.forEach(val => {
-        const y = yAxis.convertToPixel(val);
-        if (y < 0 || y > bounding.height) return;
-        ctx.save();
-        ctx.beginPath();
-        ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = '#7f8694';
-        ctx.lineWidth = 1;
-        ctx.moveTo(0, y);
-        ctx.lineTo(bounding.width, y);
-        ctx.stroke();
-        ctx.restore();
-      });
-
-      // 2) ลบตัวเลขเดิม (100/60/20) ในคอลัมน์ขวาสุด แล้วเขียนค่าใหม่ (80/20 หรือ 70/30) ทับ
-      const axisWidth = 68;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, bounding.width + axisWidth + 20, bounding.height);
-      ctx.clip();
-
-      // ถมพื้นหลังดำทับเฉพาะคอลัมน์แกน Y ทางขวา (เลยเส้นแบ่งแกนออกไป)
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(bounding.width + 1, 0, axisWidth + 20, bounding.height);
-
-      // เขียนขีดเล็กและตัวเลขใหม่ (80/20 หรือ 70/30) ให้ตรงระดับเส้นประ
-      ctx.strokeStyle = '#7f8694';
-      ctx.fillStyle = '#7f8694';
-      ctx.font = '12px Roboto, -apple-system, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-
-      levels.forEach(val => {
-        const y = yAxis.convertToPixel(val);
-        if (y < 0 || y > bounding.height) return;
-        ctx.beginPath();
-        ctx.moveTo(bounding.width, y);
-        ctx.lineTo(bounding.width + 4, y);
-        ctx.stroke();
-        ctx.fillText(String(val), bounding.width + 7, y);
-      });
-
-      ctx.restore();
-    }
-
-    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 สุดกรอบ + แกนขวา 80 / 20
+    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 สุดกรอบ + ปิดทับแกนขวาเป็น 80 / 20
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
       minValue: 0, maxValue: 100,
@@ -603,7 +628,8 @@
         { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) }
       ],
       draw: ({ ctx, bounding, yAxis }) => {
-        drawLevelsAndYAxisLabels(ctx, bounding, yAxis, [80, 20]);
+        drawDashedLevels(ctx, bounding, yAxis, [80, 20]);
+        updateAxisMask('stoAxisMask', 'stoLbl80', 'stoLbl20', bounding, yAxis, 80, 20);
         return false;
       },
       calc: (dataList, indicator) => {
@@ -627,7 +653,7 @@
       }
     });
 
-    // 2) RSI (14): เส้นประ 70/30 สุดกรอบ + แกนขวา 70 / 30
+    // 2) RSI (14): เส้นประ 70/30 สุดกรอบ + ปิดทับแกนขวาเป็น 70 / 30
     klinecharts.registerIndicator({
       name: 'RSI', shortName: 'RSI', calcParams: [14],
       minValue: 0, maxValue: 100,
@@ -640,7 +666,8 @@
         { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) }
       ],
       draw: ({ ctx, bounding, yAxis }) => {
-        drawLevelsAndYAxisLabels(ctx, bounding, yAxis, [70, 30]);
+        drawDashedLevels(ctx, bounding, yAxis, [70, 30]);
+        updateAxisMask('rsiAxisMask', 'rsiLbl70', 'rsiLbl30', bounding, yAxis, 70, 30);
         return false;
       },
       calc: (dataList, indicator) => {
@@ -905,8 +932,12 @@
       renderIndMenus();
     }
     function toggleSubInd(n) {
-      if (activeSubInds.has(n)) { chart.removeIndicator(activeSubInds.get(n), n); activeSubInds.delete(n); }
-      else {
+      if (activeSubInds.has(n)) {
+        chart.removeIndicator(activeSubInds.get(n), n);
+        activeSubInds.delete(n);
+        if (n === 'STO') document.getElementById('stoAxisMask').style.display = 'none';
+        if (n === 'RSI') document.getElementById('rsiAxisMask').style.display = 'none';
+      } else {
         const p = getIndParams(n);
         activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: 95, minHeight: 45, dragEnabled: true }));
       }
@@ -915,6 +946,8 @@
     function clearAllIndicators() {
       activeMainInds.forEach(n => chart.removeIndicator('candle_pane', n)); activeMainInds.clear();
       activeSubInds.forEach((id, n) => chart.removeIndicator(id, n)); activeSubInds.clear();
+      document.getElementById('stoAxisMask').style.display = 'none';
+      document.getElementById('rsiAxisMask').style.display = 'none';
       renderIndMenus(); closeModal('indModal');
     }
 
