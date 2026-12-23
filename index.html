@@ -290,7 +290,6 @@
     }
     .card-title { font-size: 12px; font-weight: 700; color: #2f80ed; margin-bottom: 8px; text-transform: uppercase; }
     .input-row { display: flex; gap: 6px; margin-bottom: 8px; }
-    .field-lbl { font-size: 11px; color: #9ea6b5; margin-bottom: 4px; display: block; }
     .mt5-input, .mt5-select {
       background: #0b0e13;
       border: 1px solid #2d3442;
@@ -300,7 +299,6 @@
       font-size: 13px;
     }
     .mt5-input { flex: 1; min-width: 0; }
-    .mt5-input.full { width: 100%; margin-bottom: 8px; }
     .mt5-btn {
       background: #2f80ed;
       border: none;
@@ -323,21 +321,41 @@
     .alert-msg { font-size: 11px; color: #fbbf24; margin-top: 3px; }
     .alert-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 
-    /* รายการ STO/RSI แยกข้อความไว้หลัง Checkbox ของแต่ละ TF */
+    /* Dropdown สำหรับ STO / RSI Alert */
+    .dropdown-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      padding: 2px 0;
+      user-select: none;
+    }
+    .dropdown-arrow {
+      font-size: 13px;
+      color: #9ea6b5;
+      transition: transform 0.2s ease;
+    }
+    .dropdown-body {
+      display: none;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #232832;
+    }
+    .dropdown-body.open {
+      display: block;
+    }
     .tf-alert-card {
       background: #0b0e13;
       border: 1px solid #232832;
       border-radius: 8px;
       padding: 8px 10px;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
     .tf-alert-head {
       font-size: 12px;
       font-weight: 700;
       color: #e6e9ef;
-      margin-bottom: 6px;
-      padding-bottom: 4px;
-      border-bottom: 1px solid #1e2430;
+      margin-bottom: 4px;
     }
     .ind-inline-row {
       display: flex;
@@ -349,7 +367,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      min-width: 72px;
+      min-width: 68px;
       font-size: 12px;
       font-weight: 600;
       color: #d0d4dc;
@@ -535,7 +553,7 @@
     </div>
   </div>
 
-  <!-- หน้า 3: Alerts (ข้อความอยู่หลัง Checkbox ของแต่ละ TF เลย) -->
+  <!-- หน้า 3: Alerts -->
   <div class="view-page" id="page-alerts">
     <div class="card">
       <div class="card-title">Render Server URL (Exness & Telegram)</div>
@@ -546,6 +564,7 @@
       <div id="syncStatus" style="font-size:11px; color:#8f96a3;">*เชื่อมต่อค่าเริ่มต้น: https://trade-fium.onrender.com</div>
     </div>
 
+    <!-- กลุ่ม 1: ตั้งแจ้งเตือนราคา + รายการ Alert ราคาทั้งหมด -->
     <div class="card">
       <div class="card-title">ตั้งแจ้งเตือนราคา (วิ่งผ่านราคาที่ตั้งไว้)</div>
       <div class="input-row">
@@ -558,17 +577,22 @@
     </div>
 
     <div class="card">
-      <div class="card-title">STO (80/20) & RSI (70/30) ALERT • รอปิดแท่ง</div>
-      <div style="font-size:11px; color:#8f96a3; margin-bottom:8px;">*ติ๊กเปิดช่องไหน ช่องพิมพ์ข้อความ (OB / OS) ของ TF นั้นจะขึ้นมาต่อท้ายทันที</div>
-      <div id="indAlertList"></div>
-      <button class="mt5-btn" style="width:100%; margin-top:4px;" onclick="syncIndAlertsToRender()">บันทึกและซิงก์ STO / RSI Alert</button>
-      <div id="indSyncStatus" style="font-size:11px; color:#8f96a3; margin-top:6px;"></div>
-    </div>
-
-    <div class="card">
       <div class="card-title">รายการ Alert ราคาทั้งหมด</div>
       <div id="alertList"></div>
       <button class="mt5-btn danger" onclick="clearAllAlerts()" style="margin-top:8px;">ลบ Alert ทั้งหมด</button>
+    </div>
+
+    <!-- กลุ่ม 2: STO & RSI Alert แบบ Dropdown แยกต่างหาก -->
+    <div class="card">
+      <div class="dropdown-header" onclick="toggleIndDropdown()">
+        <div class="card-title" style="margin-bottom:0;">STO (80/20) & RSI (70/30) Alert • รอปิดแท่ง</div>
+        <span class="dropdown-arrow" id="indDropdownArrow">▼</span>
+      </div>
+      <div class="dropdown-body" id="indDropdownBody">
+        <div id="indAlertList"></div>
+        <button class="mt5-btn" style="width:100%; margin-top:4px;" onclick="syncIndAlertsToRender()">บันทึกและซิงก์ STO / RSI Alert</button>
+        <div id="indSyncStatus" style="font-size:11px; color:#8f96a3; margin-top:6px;"></div>
+      </div>
     </div>
   </div>
 
@@ -1044,7 +1068,14 @@
     function undoLastDrawing() { if (drawnIds.length) chart.removeOverlay({ id: drawnIds.pop() }); finishActiveDraw(); }
     function clearAllDrawings() { drawnIds.forEach(id => chart.removeOverlay({ id })); drawnIds = []; finishActiveDraw(); closeModal('drawModal'); }
 
-    // ---------- แสดง Checkbox + ช่องใส่ข้อความต่อท้ายของแต่ละ TF ทันทีเมื่อติ๊กเปิด ----------
+    // ---------- STO / RSI Alert แบบ Dropdown ----------
+    function toggleIndDropdown() {
+      const body = document.getElementById('indDropdownBody');
+      const arrow = document.getElementById('indDropdownArrow');
+      const isOpen = body.classList.toggle('open');
+      arrow.textContent = isOpen ? '▲' : '▼';
+    }
+
     function renderIndAlerts() {
       const box = document.getElementById('indAlertList');
       if (!box) return;
@@ -1063,7 +1094,7 @@
                   <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_ob || '')}" oninput="setIndMsg('${t.key}', 'sto_ob', this.value)" placeholder="ข้อความ ≥80" />
                   <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_os || '')}" oninput="setIndMsg('${t.key}', 'sto_os', this.value)" placeholder="ข้อความ ≤20" />
                 </div>
-              ` : '<span style="font-size:11px; color:#5a6270;">ปิด</span>'}
+              ` : ''}
             </div>
             <div class="ind-inline-row">
               <label class="ind-inline-lbl">
@@ -1075,7 +1106,7 @@
                   <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_ob || '')}" oninput="setIndMsg('${t.key}', 'rsi_ob', this.value)" placeholder="ข้อความ ≥70" />
                   <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_os || '')}" oninput="setIndMsg('${t.key}', 'rsi_os', this.value)" placeholder="ข้อความ ≤30" />
                 </div>
-              ` : '<span style="font-size:11px; color:#5a6270;">ปิด</span>'}
+              ` : ''}
             </div>
           </div>
         `;
