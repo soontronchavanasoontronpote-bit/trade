@@ -39,7 +39,7 @@
       background: transparent;
       border: none;
       color: #d0d4dc;
-      min-width: 38px;
+      min-width: 36px;
       height: 36px;
       border-radius: 6px;
       display: flex;
@@ -51,6 +51,7 @@
     }
     .tb-btn:active { background: #262c38; }
     .tb-btn.active { color: #2f80ed; background: rgba(47,128,237,0.18); border: 1px solid rgba(47,128,237,0.45); }
+    .tb-btn.locked { color: #fbbf24; background: rgba(251,191,36,0.16); border: 1px solid rgba(251,191,36,0.5); }
     .tf-pill {
       font-size: 12px;
       font-weight: 700;
@@ -308,6 +309,7 @@
       <button class="tb-btn" onclick="openModal('indModal')" title="Indicators">ƒ</button>
       <button class="tb-btn" onclick="openModal('drawModal')" title="Objects">△</button>
       <button class="tb-btn" id="magnetBtn" onclick="toggleMagnet()" title="Magnet Mode (เหมือน TradingView)">🧲</button>
+      <button class="tb-btn" id="lockBtn" onclick="toggleManualLock()" title="ล็อก / ปลดล็อกหน้าจอกราฟ">🔓</button>
       <button class="tb-btn" onclick="undoLastDrawing()" title="Undo Line">↩</button>
     </div>
     <div class="tb-group">
@@ -515,7 +517,12 @@
 
     let latestStoData = [];
     let latestRsiData = [];
+
+    // ระบบล็อกหน้าจอกราฟรวมศูนย์ (ล็อกเมื่อใช้เครื่องมือทุกชนิด)
     let isCrosshairActive = false;
+    let isDrawingActive = false;
+    let isModalOpen = false;
+    let isManualLocked = false;
 
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
     const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'RSI', 'KDJ', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
@@ -534,15 +541,32 @@
 
     const chBox = document.getElementById('mt5CrosshairBox');
 
-    function setChartLocked(locked) {
-      isCrosshairActive = locked;
+    function isChartLocked() {
+      return isManualLocked || isDrawingActive || isCrosshairActive || isModalOpen || (magnetMode === 'strong_magnet');
+    }
+
+    function syncChartLock() {
+      const locked = isChartLocked();
       chart.setScrollEnabled(!locked);
       chart.setZoomEnabled(!locked);
+      const lockBtn = document.getElementById('lockBtn');
+      if (lockBtn) {
+        lockBtn.textContent = locked ? '🔒' : '🔓';
+        lockBtn.classList.toggle('locked', locked);
+      }
+    }
+
+    function toggleManualLock() {
+      isManualLocked = !isManualLocked;
+      syncChartLock();
     }
 
     function hideCrosshairBox() {
       chBox.style.display = 'none';
-      if (isCrosshairActive) setChartLocked(false);
+      if (isCrosshairActive) {
+        isCrosshairActive = false;
+        syncChartLock();
+      }
     }
 
     // ฟังก์ชันอัปเดตตำแหน่งกล่องบังตัวเลข 100/60/20 และวาง 80/20 กับ 70/30 ให้ตรงเส้นประ
@@ -707,7 +731,10 @@
         hideCrosshairBox();
         return;
       }
-      if (!isCrosshairActive) setChartLocked(true);
+      if (!isCrosshairActive) {
+        isCrosshairActive = true;
+        syncChartLock();
+      }
 
       const idx = data.dataIndex;
       const sto = latestStoData[idx];
@@ -747,6 +774,7 @@
 
     const dragZone = document.getElementById('yAxisDragZone');
     dragZone.addEventListener('touchstart', (e) => {
+      if (isChartLocked()) return;
       hideCrosshairBox();
       if (e.touches.length !== 1) return;
       const now = Date.now();
@@ -758,7 +786,7 @@
     }, { passive: false });
 
     dragZone.addEventListener('touchmove', (e) => {
-      if (!isDraggingY || e.touches.length !== 1) return;
+      if (!isDraggingY || isChartLocked() || e.touches.length !== 1) return;
       const deltaGap = (e.touches[0].clientY - dragStartY) * 0.004;
       gapTop = Math.min(0.48, Math.max(-0.35, startGapTop + deltaGap));
       gapBottom = Math.min(0.48, Math.max(-0.35, startGapBottom + deltaGap));
@@ -769,11 +797,12 @@
     dragZone.addEventListener('touchcancel', () => { isDraggingY = false; dragZone.classList.remove('dragging'); });
 
     dragZone.addEventListener('mousedown', (e) => {
+      if (isChartLocked()) return;
       hideCrosshairBox(); isDraggingY = true; dragStartY = e.clientY;
       startGapTop = gapTop; startGapBottom = gapBottom; dragZone.classList.add('dragging');
     });
     window.addEventListener('mousemove', (e) => {
-      if (!isDraggingY) return;
+      if (!isDraggingY || isChartLocked()) return;
       const deltaGap = (e.clientY - dragStartY) * 0.004;
       gapTop = Math.min(0.48, Math.max(-0.35, startGapTop + deltaGap));
       gapBottom = Math.min(0.48, Math.max(-0.35, startGapBottom + deltaGap));
@@ -785,11 +814,11 @@
     const chartEl = document.getElementById('chart');
 
     chartEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1 || isCrosshairActive) return;
+      if (e.touches.length !== 1 || isChartLocked()) return;
       isPanningY = true; panStartY = e.touches[0].clientY; panStartTop = gapTop; panStartBottom = gapBottom;
     }, { passive: true });
     chartEl.addEventListener('touchmove', (e) => {
-      if (!isPanningY || isDraggingY || isCrosshairActive || e.touches.length !== 1) return;
+      if (!isPanningY || isDraggingY || isChartLocked() || e.touches.length !== 1) return;
       const deltaY = e.touches[0].clientY - panStartY;
       if (Math.abs(deltaY) < 8) return;
       const shift = deltaY * 0.002;
@@ -837,7 +866,7 @@
       if (tab === 'chart') setTimeout(() => chart.resize(), 50);
     }
 
-    // Magnet Mode (เหมือน TradingView)
+    // Magnet Mode (เหมือน TradingView) — เปิดแล้วล็อกกราฟให้อัตโนมัติ
     function updateMagnetUI() {
       const btn = document.getElementById('magnetBtn');
       if (!btn) return;
@@ -847,20 +876,49 @@
       magnetMode = magnetMode === 'strong_magnet' ? 'normal' : 'strong_magnet';
       localStorage.setItem('magnet_mode', magnetMode);
       updateMagnetUI();
-      // อัปเดตโหมดให้เส้นที่วาดอยู่แล้วทั้งหมดด้วย
       drawnIds.forEach(id => chart.overrideOverlay({ id, mode: magnetMode }));
+      syncChartLock();
     }
 
+    // วาดเส้น: ล็อกหน้าจอกราฟทันทีตอนเริ่มวาด และปลดล็อกเมื่อวาดจบ
     function startDraw(name) {
       hideCrosshairBox();
+      isDrawingActive = true;
+      syncChartLock();
       const id = 'draw_' + Date.now();
-      chart.createOverlay({ name, id, mode: magnetMode });
+      chart.createOverlay({
+        name,
+        id,
+        mode: magnetMode,
+        onDrawEnd: () => {
+          isDrawingActive = false;
+          syncChartLock();
+        },
+        onPressedMoveStart: () => {
+          isDrawingActive = true;
+          syncChartLock();
+        },
+        onPressedMoveEnd: () => {
+          isDrawingActive = false;
+          syncChartLock();
+        }
+      });
       drawnIds.push(id);
       closeModal('drawModal');
       switchTab('chart');
     }
-    function undoLastDrawing() { if (drawnIds.length) chart.removeOverlay({ id: drawnIds.pop() }); }
-    function clearAllDrawings() { drawnIds.forEach(id => chart.removeOverlay({ id })); drawnIds = []; closeModal('drawModal'); }
+    function undoLastDrawing() {
+      if (drawnIds.length) chart.removeOverlay({ id: drawnIds.pop() });
+      isDrawingActive = false;
+      syncChartLock();
+    }
+    function clearAllDrawings() {
+      drawnIds.forEach(id => chart.removeOverlay({ id }));
+      drawnIds = [];
+      isDrawingActive = false;
+      syncChartLock();
+      closeModal('drawModal');
+    }
 
     // Alerts & Render Sync
     function playAlertSound() {
@@ -967,8 +1025,17 @@
       renderIndMenus(); closeModal('indModal');
     }
 
-    function openModal(id) { hideCrosshairBox(); document.getElementById(id).classList.add('show'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+    function openModal(id) {
+      hideCrosshairBox();
+      isModalOpen = true;
+      syncChartLock();
+      document.getElementById(id).classList.add('show');
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('show');
+      isModalOpen = false;
+      syncChartLock();
+    }
     function pickTF(tf, label, el) {
       hideCrosshairBox();
       document.querySelectorAll('#tfModal .tile').forEach(t => t.classList.remove('active'));
@@ -1078,6 +1145,7 @@
     window.addEventListener('resize', () => chart.resize());
 
     updateMagnetUI();
+    syncChartLock();
     renderIndMenus();
     document.getElementById('renderUrl').value = getRenderUrl();
     renderAlerts();
