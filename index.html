@@ -181,7 +181,7 @@
       background: #7f8694;
     }
 
-    /* มือจับย่อ-ขยายความสูง STO / RSI บนมือถือ (ลากขึ้น-ลงได้ง่าย) */
+    /* มือจับย่อ-ขยายความสูง STO / RSI บนมือถือ */
     .pane-resize-handle {
       display: none;
       position: absolute;
@@ -206,6 +206,28 @@
     .pane-resize-handle.dragging::after {
       background: #2f80ed;
       width: 48px;
+    }
+
+    /* ปุ่มล็อก / ปลดล็อก ขนาดกรอบ STO และ RSI */
+    .pane-lock-btn {
+      display: none;
+      position: absolute;
+      right: 54px;
+      transform: translateY(4px);
+      z-index: 29;
+      background: rgba(20, 24, 31, 0.85);
+      border: 1px solid #303744;
+      color: #d0d4dc;
+      font-size: 11px;
+      line-height: 1;
+      padding: 3px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .pane-lock-btn.locked {
+      border-color: rgba(251, 191, 36, 0.65);
+      background: rgba(251, 191, 36, 0.18);
+      color: #fbbf24;
     }
 
     #mt5CrosshairBox {
@@ -556,9 +578,12 @@
       <div class="axis-lbl" id="rsiLbl30">30</div>
     </div>
 
-    <!-- มือจับสำหรับใช้นิ้วลากย่อ-ขยายความสูงของกรอบ STO และ RSI -->
+    <!-- มือจับและปุ่มล็อก / ปลดล็อกขนาดกรอบ STO และ RSI -->
     <div id="stoResizeHandle" class="pane-resize-handle" title="ลากขึ้น-ลงเพื่อย่อ/ขยาย STO"></div>
+    <button id="stoLockBtn" class="pane-lock-btn" onclick="togglePaneLock('STO')" title="ล็อก / ปลดล็อกขนาด STO">🔓</button>
+
     <div id="rsiResizeHandle" class="pane-resize-handle" title="ลากขึ้น-ลงเพื่อย่อ/ขยาย RSI"></div>
+    <button id="rsiLockBtn" class="pane-lock-btn" onclick="togglePaneLock('RSI')" title="ล็อก / ปลดล็อกขนาด RSI">🔓</button>
 
     <div id="mt5CrosshairBox">
       <div class="ch-row"><span>Stoch(9,3,3):</span><span class="ch-val" id="chStoK">--</span></div>
@@ -608,7 +633,6 @@
       <div id="syncStatus" style="font-size:11px; color:#8f96a3;">*เชื่อมต่อค่าเริ่มต้น: https://trade-fium.onrender.com</div>
     </div>
 
-    <!-- กลุ่ม 1: ตั้งแจ้งเตือนราคา + รายการ Alert ราคาทั้งหมด -->
     <div class="card">
       <div class="card-title">ตั้งแจ้งเตือนราคา (วิ่งผ่านราคาที่ตั้งไว้)</div>
       <div class="input-row">
@@ -626,7 +650,6 @@
       <button class="mt5-btn danger" onclick="clearAllAlerts()" style="margin-top:8px;">ลบ Alert ทั้งหมด</button>
     </div>
 
-    <!-- กลุ่ม 2: STO & RSI Alert แบบ Dropdown (Auto-Sync ไม่มีปุ่มบันทึก) -->
     <div class="card">
       <div class="dropdown-header" onclick="toggleIndDropdown()">
         <div class="card-title" style="margin-bottom:0;">STO (80/20) & RSI (70/30) Alert • รอปิดแท่ง</div>
@@ -832,9 +855,40 @@
     };
     const getIndParams = (n) => savedParams[n] || DEFAULT_PARAMS[n] || null;
 
-    // เก็บความสูงของกรอบ STO และ RSI (ย่อ-ขยายได้และจำค่าไว้)
+    // ความสูงและสถานะล็อกของกรอบ STO และ RSI (จำค่าข้ามการเปิดแอปใหม่)
     let stoPaneHeight = Number(localStorage.getItem('sto_pane_h')) || 95;
     let rsiPaneHeight = Number(localStorage.getItem('rsi_pane_h')) || 95;
+    let stoPaneLocked = localStorage.getItem('sto_pane_locked') === 'true';
+    let rsiPaneLocked = localStorage.getItem('rsi_pane_locked') === 'true';
+
+    function updatePaneLockUI(indName) {
+      const locked = indName === 'STO' ? stoPaneLocked : rsiPaneLocked;
+      const btn = document.getElementById(indName === 'STO' ? 'stoLockBtn' : 'rsiLockBtn');
+      const handle = document.getElementById(indName === 'STO' ? 'stoResizeHandle' : 'rsiResizeHandle');
+      if (btn) {
+        btn.textContent = locked ? '🔒' : '🔓';
+        btn.classList.toggle('locked', locked);
+      }
+      if (handle) {
+        handle.style.visibility = locked ? 'hidden' : 'visible';
+      }
+    }
+
+    function togglePaneLock(indName) {
+      const paneId = activeSubInds.get(indName);
+      if (indName === 'STO') {
+        stoPaneLocked = !stoPaneLocked;
+        localStorage.setItem('sto_pane_locked', String(stoPaneLocked));
+        localStorage.setItem('sto_pane_h', String(stoPaneHeight));
+        if (paneId) chart.setPaneOptions({ id: paneId, height: stoPaneHeight, dragEnabled: !stoPaneLocked });
+      } else {
+        rsiPaneLocked = !rsiPaneLocked;
+        localStorage.setItem('rsi_pane_locked', String(rsiPaneLocked));
+        localStorage.setItem('rsi_pane_h', String(rsiPaneHeight));
+        if (paneId) chart.setPaneOptions({ id: paneId, height: rsiPaneHeight, dragEnabled: !rsiPaneLocked });
+      }
+      updatePaneLockUI(indName);
+    }
 
     function tfToMs(tf) {
       return {'1min':60000,'3min':180000,'5min':300000,'15min':900000,'30min':1800000,'1h':3600000,'2h':7200000,'4h':14400000,'1day':86400000,'1week':604800000}[tf] || 300000;
@@ -906,13 +960,18 @@
       if (elTop) elTop.style.top = yAxis.convertToPixel(topVal) + 'px';
       if (elBot) elBot.style.top = yAxis.convertToPixel(botVal) + 'px';
 
-      // จัดตำแหน่งมือจับย่อ-ขยายให้อยู่ตรงขอบบนของกรอบ STO / RSI
       if (maskId === 'stoAxisMask') {
         const h = document.getElementById('stoResizeHandle');
+        const b = document.getElementById('stoLockBtn');
         if (h) { h.style.display = 'flex'; h.style.top = bounding.top + 'px'; }
+        if (b) { b.style.display = 'block'; b.style.top = bounding.top + 'px'; }
+        updatePaneLockUI('STO');
       } else if (maskId === 'rsiAxisMask') {
         const h = document.getElementById('rsiResizeHandle');
+        const b = document.getElementById('rsiLockBtn');
         if (h) { h.style.display = 'flex'; h.style.top = bounding.top + 'px'; }
+        if (b) { b.style.display = 'block'; b.style.top = bounding.top + 'px'; }
+        updatePaneLockUI('RSI');
       }
     }
     function drawDashedLevels(ctx, bounding, yAxis, levels) {
@@ -982,6 +1041,8 @@
       }
     });
     chart.setPriceVolumePrecision(2, 0);
+    chart.setBarSpace(3);
+    chart.setZoomEnabled(true);
 
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [9, 3, 3], minValue: 0, maxValue: 100, precision: 0,
@@ -1033,13 +1094,14 @@
       }
     });
 
-    // ระบบลากมือจับย่อ-ขยายความสูงของกรอบ STO และ RSI
+    // ระบบลากมือจับย่อ-ขยายความสูงของกรอบ STO และ RSI แบบไม่จำกัดสัดส่วน (Unlimit)
     function bindPaneResizeHandle(handleId, indName, storageKey) {
       const el = document.getElementById(handleId);
       if (!el) return;
       let dragging = false, startY = 0, startH = 95;
 
       const onStart = (clientY) => {
+        if ((indName === 'STO' && stoPaneLocked) || (indName === 'RSI' && rsiPaneLocked)) return;
         const paneId = activeSubInds.get(indName);
         if (!paneId) return;
         dragging = true;
@@ -1052,9 +1114,10 @@
         if (!dragging) return;
         const paneId = activeSubInds.get(indName);
         if (!paneId) return;
-        const deltaY = startY - clientY; // ลากขึ้น = สูงขึ้น, ลากลง = เตี้ยลง
-        const maxH = Math.floor(window.innerHeight * 0.45);
-        const newH = Math.max(40, Math.min(maxH, Math.round(startH + deltaY)));
+        const deltaY = startY - clientY;
+        const chartH = document.getElementById('chart').clientHeight;
+        const maxH = Math.max(200, chartH - 30);
+        const newH = Math.max(24, Math.min(maxH, Math.round(startH + deltaY)));
         if (indName === 'STO') stoPaneHeight = newH;
         else rsiPaneHeight = newH;
         localStorage.setItem(storageKey, String(newH));
@@ -1115,7 +1178,9 @@
     dragZone.addEventListener('touchmove', (e) => {
       if (!isDraggingY || isChartLocked() || e.touches.length !== 1) return;
       const deltaGap = (e.touches[0].clientY - dragStartY) * 0.004;
-      gapTop = Math.min(0.495, Math.max(-0.35, startGapTop + deltaGap)); gapBottom = Math.min(0.495, Math.max(-0.35, startGapBottom + deltaGap));
+      // ลากขึ้น (ขยายแท่งเทียน) = ไม่จำกัด | ลากลง (หดแท่งเทียน) = ได้สุดที่ 0.499 (หดแบนที่สุดเท่าที่กราฟไม่หาย)
+      gapTop = Math.min(0.499, startGapTop + deltaGap);
+      gapBottom = Math.min(0.499, startGapBottom + deltaGap);
       applyGap(); e.preventDefault();
     }, { passive: false });
     dragZone.addEventListener('touchend', () => { isDraggingY = false; dragZone.classList.remove('dragging'); });
@@ -1143,7 +1208,10 @@
       const t = e.touches[0]; if (Math.abs(t.clientX - touchStartX) > 8 || Math.abs(t.clientY - touchStartY) > 8) { touchMoved = true; if (!longPressTriggered) clearTimeout(longPressTimer); }
       if (!isPanningY || isDraggingY) return;
       const deltaY = t.clientY - panStartY; if (Math.abs(deltaY) < 8) return;
-      const shift = deltaY * 0.002; gapTop = Math.min(0.85, Math.max(-0.45, panStartTop + shift)); gapBottom = Math.min(0.85, Math.max(-0.45, panStartBottom - shift)); applyGap();
+      const shift = deltaY * 0.002;
+      gapTop = panStartTop + shift;
+      gapBottom = panStartBottom - shift;
+      applyGap();
     }, { passive: true });
     chartEl.addEventListener('touchend', () => {
       clearTimeout(longPressTimer); isPanningY = false; if (isDrawingActive) return;
@@ -1153,8 +1221,14 @@
     chartEl.addEventListener('touchcancel', () => { clearTimeout(longPressTimer); isPanningY = false; setCrosshairVisible(false); });
     chartEl.addEventListener('mouseleave', () => setCrosshairVisible(false));
 
-    activeSubInds.set('STO', chart.createIndicator({ name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false, { height: stoPaneHeight, minHeight: 40, dragEnabled: true }));
-    activeSubInds.set('RSI', chart.createIndicator({ name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false, { height: rsiPaneHeight, minHeight: 40, dragEnabled: true }));
+    activeSubInds.set('STO', chart.createIndicator(
+      { name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false,
+      { height: stoPaneHeight, minHeight: 24, dragEnabled: !stoPaneLocked }
+    ));
+    activeSubInds.set('RSI', chart.createIndicator(
+      { name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false,
+      { height: rsiPaneHeight, minHeight: 24, dragEnabled: !rsiPaneLocked }
+    ));
 
     function updateCandleCountdown() {
       const el = document.getElementById('candleTimer'); if (!el) return;
@@ -1415,12 +1489,21 @@
     function toggleSubInd(n) {
       if (activeSubInds.has(n)) {
         chart.removeIndicator(activeSubInds.get(n), n); activeSubInds.delete(n);
-        if (n === 'STO') { document.getElementById('stoAxisMask').style.display = 'none'; document.getElementById('stoResizeHandle').style.display = 'none'; }
-        if (n === 'RSI') { document.getElementById('rsiAxisMask').style.display = 'none'; document.getElementById('rsiResizeHandle').style.display = 'none'; }
+        if (n === 'STO') {
+          document.getElementById('stoAxisMask').style.display = 'none';
+          document.getElementById('stoResizeHandle').style.display = 'none';
+          document.getElementById('stoLockBtn').style.display = 'none';
+        }
+        if (n === 'RSI') {
+          document.getElementById('rsiAxisMask').style.display = 'none';
+          document.getElementById('rsiResizeHandle').style.display = 'none';
+          document.getElementById('rsiLockBtn').style.display = 'none';
+        }
       } else {
         const p = getIndParams(n);
         const h = n === 'STO' ? stoPaneHeight : (n === 'RSI' ? rsiPaneHeight : 95);
-        activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: h, minHeight: 40, dragEnabled: true }));
+        const locked = n === 'STO' ? stoPaneLocked : (n === 'RSI' ? rsiPaneLocked : false);
+        activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: h, minHeight: 24, dragEnabled: !locked }));
       }
       renderIndMenus();
     }
@@ -1431,6 +1514,8 @@
       document.getElementById('rsiAxisMask').style.display = 'none';
       document.getElementById('stoResizeHandle').style.display = 'none';
       document.getElementById('rsiResizeHandle').style.display = 'none';
+      document.getElementById('stoLockBtn').style.display = 'none';
+      document.getElementById('rsiLockBtn').style.display = 'none';
       renderIndMenus(); closeModal('indModal');
     }
 
