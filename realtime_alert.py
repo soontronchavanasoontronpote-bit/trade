@@ -3,7 +3,6 @@ import json
 import time
 import base64
 import threading
-import re
 from datetime import datetime, timezone, timedelta
 import requests
 import websocket
@@ -40,7 +39,7 @@ alerts_list = []
 indicator_alerts_config = {}
 last_ind_alert_bar_ts = {}
 
-# Cache สำหรับข่าวกล่องแดง ForexFactory (30 วันข้างหน้า) และกันส่งแจ้งเตือนซ้ำ
+# Cache สำหรับข่าวกล่องแดง TradingView Economic Calendar (30 วันข้างหน้า) และกันส่งแจ้งเตือนซ้ำ
 _news_cache = {"data": [], "ts": 0}
 _sent_news_alerts = set()
 
@@ -469,46 +468,59 @@ def exness_ws_loop():
         ws_status["last_error"] = f"{ws_status.get('last_error', '')} | retry in {wait_sec}s"
         time.sleep(wait_sec)
 
-def fetch_ff_usd_red_news_30d():
-    """ดึงข่าวกล่องแดง (High Impact) เฉพาะค่าเงิน USD ในอีก 30 วันข้างหน้าจาก ForexFactory"""
+def fetch_tv_usd_red_news_30d(target_currency="USD"):
+    """ดึงข่าวกล่องแดง (importance == 1) จาก TradingView Economic Calendar API ล่วงหน้า 30 วัน"""
     now_utc = datetime.now(timezone.utc)
     cutoff_utc = now_utc + timedelta(days=30)
-    headers = {"User-Agent": "Mozilla/5.0"}
+
+    url = "https://economic-calendar.tradingview.com/events"
+    headers = {
+        "Origin": "https://www.tradingview.com",
+        "Referer": "https://www.tradingview.com/",
+        "User-Agent": "Mozilla/5.0",
+    }
+    params = {
+        "from": now_utc.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "to": cutoff_utc.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "countries": "US" if target_currency.upper() == "USD" else "",
+    }
 
     collected = []
-    seen = set()
+    try:
+        r = requests.get(url, headers=headers, params=params, timeout=15)
+        if r.status_code != 200:
+            print(f"[TV NEWS ERR] status={r.status_code} body={r.text[:200]}", flush=True)
+            return []
 
-    for url in (
-        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
-        "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
-    ):
-        try:
-            r = requests.get(url, timeout=10, headers=headers)
-            if r.status_code == 200:
-                for x in r.json():
-                    if x.get("impact") == "High" and x.get("country") == "USD":
-                        dt_str = x.get("date")
-                        if not dt_str:
-                            continue
-                        try:
-                            dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
-                            if dt.tzinfo is None:
-                                dt = dt.replace(tzinfo=timezone.utc)
-                            dt_utc = dt.astimezone(timezone.utc)
-                            if now_utc < dt_utc <= cutoff_utc:
-                                key = (x.get("title"), dt_utc.isoformat())
-                                if key not in seen:
-                                    seen.add(key)
-                                    collected.append({
-                                        "title": x.get("title"),
-                                        "country": "USD",
-                                        "date": dt_utc.isoformat(),
-                                        "_ts": dt_utc.timestamp(),
-                                    })
-                        except Exception:
-                            pass
-        except Exception as e:
-            print(f"[NEWS JSON ERR] {url}: {e}", flush=True)
+        payload = r.json()
+        events = payload.get("result") or []
+        for ev in events:
+            currency = (ev.get("currency") or "").strip().upper()
+            importance = ev.get("importance")
+            # TradingView: importance == 1 คือระดับ High (กล่องแดง 3 ดาว)
+            if currency != target_currency.upper() or importance != 1:
+                continue
+
+            date_str = ev.get("date")
+            title = (ev.get("title") or "High Impact News").strip()
+            if not date_str:
+                continue
+            try:
+                dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                dt_utc = dt.astimezone(timezone.utc)
+                if now_utc < dt_utc <= cutoff_utc:
+                    collected.append({
+                        "title": title,
+                        "country": currency,
+                        "date": dt_utc.isoformat(),
+                        "_ts": dt_utc.timestamp(),
+                    })
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"[TV NEWS EXC] {e}", flush=True)
 
     collected.sort(key=lambda item: item["_ts"])
     return [{"title": x["title"], "country": x["country"], "date": x["date"]} for x in collected[:2]]
@@ -519,16 +531,17 @@ def news_alert_loop():
         try:
             now_ts = time.time()
             if now_ts - _news_cache["ts"] > 900 or not _news_cache["data"]:
-                _news_cache["data"] = fetch_ff_usd_red_news_30d()
+                _news_cache["data"] = fetch_tv_usd_red_news_30d("USD")
                 _news_cache["ts"] = now_ts
 
             now_utc = datetime.now(timezone.utc)
             for item in _news_cache.get("data", []):
                 dt_str = item.get("date")
                 title = item.get("title", "USD High Impact News")
+                country = item.get("country", "USD")
                 if not dt_str:
                     continue
-                key = f"{title}_{dt_str}"
+                key = f"{country}_{title}_{dt_str}"
                 if key in _sent_news_alerts:
                     continue
 
@@ -541,7 +554,7 @@ def news_alert_loop():
                     _sent_news_alerts.add(key)
                     mins_left = max(1, int(round(diff_sec / 60)))
                     dt_th = dt.astimezone(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
-                    msg = f"🟢 แจ้งเตือนข่าวกล่องแดง USD!\nข่าว: {title}\nเวลาออก: {dt_th} (อีก ~{mins_left} นาที)"
+                    msg = f"🟢 แจ้งเตือนข่าวกล่องแดง ({country})!\nข่าว: {title}\nเวลาออก: {dt_th} (อีก ~{mins_left} นาที)"
                     print(f"[NEWS ALERT] {msg}", flush=True)
                     send_telegram(msg)
         except Exception as e:
@@ -568,7 +581,7 @@ def get_red_news():
     now = time.time()
     if now - _news_cache["ts"] > 900 or not _news_cache["data"]:
         try:
-            _news_cache["data"] = fetch_ff_usd_red_news_30d()
+            _news_cache["data"] = fetch_tv_usd_red_news_30d("USD")
             _news_cache["ts"] = now
         except Exception as e:
             return jsonify({"error": str(e), "news": _news_cache["data"]})
