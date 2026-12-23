@@ -50,7 +50,7 @@
       cursor: pointer;
     }
     .tb-btn:active { background: #262c38; }
-    .tb-btn.active { color: #2f80ed; background: rgba(47,128,237,0.14); }
+    .tb-btn.active { color: #2f80ed; background: rgba(47,128,237,0.18); border: 1px solid rgba(47,128,237,0.45); }
     .tf-pill {
       font-size: 12px;
       font-weight: 700;
@@ -307,6 +307,7 @@
       </button>
       <button class="tb-btn" onclick="openModal('indModal')" title="Indicators">ƒ</button>
       <button class="tb-btn" onclick="openModal('drawModal')" title="Objects">△</button>
+      <button class="tb-btn" id="magnetBtn" onclick="toggleMagnet()" title="Magnet Mode (เหมือน TradingView)">🧲</button>
       <button class="tb-btn" onclick="undoLastDrawing()" title="Undo Line">↩</button>
     </div>
     <div class="tb-group">
@@ -510,6 +511,7 @@
     let lastBar = null;
     let drawnIds = [];
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
+    let magnetMode = localStorage.getItem('magnet_mode') === 'strong_magnet' ? 'strong_magnet' : 'normal';
 
     let latestStoData = [];
     let latestRsiData = [];
@@ -732,7 +734,7 @@
       chBox.style.top = top + 'px';
     });
 
-    // Y-Axis Drag & Free Movement (ปรับช่วงหด/ขยายให้กว้างขึ้นมาก: -0.35 ถึง 0.48)
+    // Y-Axis Drag & Free Movement (-0.35 ถึง 0.48)
     let gapTop = 0.2, gapBottom = 0.1;
     let isDraggingY = false, dragStartY = 0, startGapTop = 0.2, startGapBottom = 0.1, lastTapTime = 0;
 
@@ -835,10 +837,24 @@
       if (tab === 'chart') setTimeout(() => chart.resize(), 50);
     }
 
+    // Magnet Mode (เหมือน TradingView)
+    function updateMagnetUI() {
+      const btn = document.getElementById('magnetBtn');
+      if (!btn) return;
+      btn.classList.toggle('active', magnetMode === 'strong_magnet');
+    }
+    function toggleMagnet() {
+      magnetMode = magnetMode === 'strong_magnet' ? 'normal' : 'strong_magnet';
+      localStorage.setItem('magnet_mode', magnetMode);
+      updateMagnetUI();
+      // อัปเดตโหมดให้เส้นที่วาดอยู่แล้วทั้งหมดด้วย
+      drawnIds.forEach(id => chart.overrideOverlay({ id, mode: magnetMode }));
+    }
+
     function startDraw(name) {
       hideCrosshairBox();
       const id = 'draw_' + Date.now();
-      chart.createOverlay({ name, id });
+      chart.createOverlay({ name, id, mode: magnetMode });
       drawnIds.push(id);
       closeModal('drawModal');
       switchTab('chart');
@@ -1061,6 +1077,7 @@
     });
     window.addEventListener('resize', () => chart.resize());
 
+    updateMagnetUI();
     renderIndMenus();
     document.getElementById('renderUrl').value = getRenderUrl();
     renderAlerts();
