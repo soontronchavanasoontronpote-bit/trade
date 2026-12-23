@@ -181,6 +181,33 @@
       background: #7f8694;
     }
 
+    /* มือจับย่อ-ขยายความสูง STO / RSI บนมือถือ (ลากขึ้น-ลงได้ง่าย) */
+    .pane-resize-handle {
+      display: none;
+      position: absolute;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 68px;
+      height: 16px;
+      z-index: 28;
+      touch-action: none;
+      cursor: ns-resize;
+      align-items: center;
+      justify-content: center;
+    }
+    .pane-resize-handle::after {
+      content: "";
+      width: 38px;
+      height: 4px;
+      border-radius: 3px;
+      background: rgba(158, 166, 181, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .pane-resize-handle.dragging::after {
+      background: #2f80ed;
+      width: 48px;
+    }
+
     #mt5CrosshairBox {
       display: none;
       position: absolute;
@@ -529,6 +556,10 @@
       <div class="axis-lbl" id="rsiLbl30">30</div>
     </div>
 
+    <!-- มือจับสำหรับใช้นิ้วลากย่อ-ขยายความสูงของกรอบ STO และ RSI -->
+    <div id="stoResizeHandle" class="pane-resize-handle" title="ลากขึ้น-ลงเพื่อย่อ/ขยาย STO"></div>
+    <div id="rsiResizeHandle" class="pane-resize-handle" title="ลากขึ้น-ลงเพื่อย่อ/ขยาย RSI"></div>
+
     <div id="mt5CrosshairBox">
       <div class="ch-row"><span>Stoch(9,3,3):</span><span class="ch-val" id="chStoK">--</span></div>
       <div class="ch-row"><span>Signal:</span><span class="ch-val" id="chStoD">--</span></div>
@@ -801,6 +832,10 @@
     };
     const getIndParams = (n) => savedParams[n] || DEFAULT_PARAMS[n] || null;
 
+    // เก็บความสูงของกรอบ STO และ RSI (ย่อ-ขยายได้และจำค่าไว้)
+    let stoPaneHeight = Number(localStorage.getItem('sto_pane_h')) || 95;
+    let rsiPaneHeight = Number(localStorage.getItem('rsi_pane_h')) || 95;
+
     function tfToMs(tf) {
       return {'1min':60000,'3min':180000,'5min':300000,'15min':900000,'30min':1800000,'1h':3600000,'2h':7200000,'4h':14400000,'1day':86400000,'1week':604800000}[tf] || 300000;
     }
@@ -870,6 +905,15 @@
       const elTop = document.getElementById(topLblId), elBot = document.getElementById(botLblId);
       if (elTop) elTop.style.top = yAxis.convertToPixel(topVal) + 'px';
       if (elBot) elBot.style.top = yAxis.convertToPixel(botVal) + 'px';
+
+      // จัดตำแหน่งมือจับย่อ-ขยายให้อยู่ตรงขอบบนของกรอบ STO / RSI
+      if (maskId === 'stoAxisMask') {
+        const h = document.getElementById('stoResizeHandle');
+        if (h) { h.style.display = 'flex'; h.style.top = bounding.top + 'px'; }
+      } else if (maskId === 'rsiAxisMask') {
+        const h = document.getElementById('rsiResizeHandle');
+        if (h) { h.style.display = 'flex'; h.style.top = bounding.top + 'px'; }
+      }
     }
     function drawDashedLevels(ctx, bounding, yAxis, levels) {
       levels.forEach(val => {
@@ -934,7 +978,7 @@
           horizontal: { show: false, line: { show: false, color: '#6b7280' }, text: { show: false, backgroundColor: '#2f80ed', color: '#fff' } },
           vertical: { show: false, line: { show: false, color: '#6b7280' }, text: { show: false, backgroundColor: '#2f80ed', color: '#fff' } }
         },
-        separator: { size: 2, color: '#2a2e39', fill: true, activeBackgroundColor: 'rgba(47, 128, 237, 0.45)' }
+        separator: { size: 4, color: '#2d3442', fill: true, activeBackgroundColor: 'rgba(47, 128, 237, 0.5)' }
       }
     });
     chart.setPriceVolumePrecision(2, 0);
@@ -988,6 +1032,60 @@
         latestRsiData = result; return result;
       }
     });
+
+    // ระบบลากมือจับย่อ-ขยายความสูงของกรอบ STO และ RSI
+    function bindPaneResizeHandle(handleId, indName, storageKey) {
+      const el = document.getElementById(handleId);
+      if (!el) return;
+      let dragging = false, startY = 0, startH = 95;
+
+      const onStart = (clientY) => {
+        const paneId = activeSubInds.get(indName);
+        if (!paneId) return;
+        dragging = true;
+        startY = clientY;
+        startH = indName === 'STO' ? stoPaneHeight : rsiPaneHeight;
+        el.classList.add('dragging');
+        hideCrosshairBox();
+      };
+      const onMove = (clientY) => {
+        if (!dragging) return;
+        const paneId = activeSubInds.get(indName);
+        if (!paneId) return;
+        const deltaY = startY - clientY; // ลากขึ้น = สูงขึ้น, ลากลง = เตี้ยลง
+        const maxH = Math.floor(window.innerHeight * 0.45);
+        const newH = Math.max(40, Math.min(maxH, Math.round(startH + deltaY)));
+        if (indName === 'STO') stoPaneHeight = newH;
+        else rsiPaneHeight = newH;
+        localStorage.setItem(storageKey, String(newH));
+        chart.setPaneOptions({ id: paneId, height: newH });
+      };
+      const onEnd = () => {
+        if (!dragging) return;
+        dragging = false;
+        el.classList.remove('dragging');
+      };
+
+      el.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        e.stopPropagation(); e.preventDefault();
+        onStart(e.touches[0].clientY);
+      }, { passive: false });
+      el.addEventListener('touchmove', (e) => {
+        if (!dragging || e.touches.length !== 1) return;
+        e.stopPropagation(); e.preventDefault();
+        onMove(e.touches[0].clientY);
+      }, { passive: false });
+      el.addEventListener('touchend', onEnd);
+      el.addEventListener('touchcancel', onEnd);
+
+      el.addEventListener('mousedown', (e) => { e.stopPropagation(); onStart(e.clientY); });
+      window.addEventListener('mousemove', (e) => { if (dragging) onMove(e.clientY); });
+      window.addEventListener('mouseup', onEnd);
+    }
+
+    bindPaneResizeHandle('stoResizeHandle', 'STO', 'sto_pane_h');
+    bindPaneResizeHandle('rsiResizeHandle', 'RSI', 'rsi_pane_h');
 
     chart.subscribeAction('onCrosshairChange', (data) => {
       if (!isCrosshairEnabled) return;
@@ -1055,8 +1153,8 @@
     chartEl.addEventListener('touchcancel', () => { clearTimeout(longPressTimer); isPanningY = false; setCrosshairVisible(false); });
     chartEl.addEventListener('mouseleave', () => setCrosshairVisible(false));
 
-    activeSubInds.set('STO', chart.createIndicator({ name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false, { height: 95, minHeight: 45, dragEnabled: true }));
-    activeSubInds.set('RSI', chart.createIndicator({ name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false, { height: 95, minHeight: 45, dragEnabled: true }));
+    activeSubInds.set('STO', chart.createIndicator({ name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false, { height: stoPaneHeight, minHeight: 40, dragEnabled: true }));
+    activeSubInds.set('RSI', chart.createIndicator({ name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false, { height: rsiPaneHeight, minHeight: 40, dragEnabled: true }));
 
     function updateCandleCountdown() {
       const el = document.getElementById('candleTimer'); if (!el) return;
@@ -1317,18 +1415,22 @@
     function toggleSubInd(n) {
       if (activeSubInds.has(n)) {
         chart.removeIndicator(activeSubInds.get(n), n); activeSubInds.delete(n);
-        if (n === 'STO') document.getElementById('stoAxisMask').style.display = 'none';
-        if (n === 'RSI') document.getElementById('rsiAxisMask').style.display = 'none';
+        if (n === 'STO') { document.getElementById('stoAxisMask').style.display = 'none'; document.getElementById('stoResizeHandle').style.display = 'none'; }
+        if (n === 'RSI') { document.getElementById('rsiAxisMask').style.display = 'none'; document.getElementById('rsiResizeHandle').style.display = 'none'; }
       } else {
         const p = getIndParams(n);
-        activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: 95, minHeight: 45, dragEnabled: true }));
+        const h = n === 'STO' ? stoPaneHeight : (n === 'RSI' ? rsiPaneHeight : 95);
+        activeSubInds.set(n, chart.createIndicator(p?{name:n,calcParams:p}:n, false, { height: h, minHeight: 40, dragEnabled: true }));
       }
       renderIndMenus();
     }
     function clearAllIndicators() {
       activeMainInds.forEach(n => chart.removeIndicator('candle_pane', n)); activeMainInds.clear();
       activeSubInds.forEach((id, n) => chart.removeIndicator(id, n)); activeSubInds.clear();
-      document.getElementById('stoAxisMask').style.display = 'none'; document.getElementById('rsiAxisMask').style.display = 'none';
+      document.getElementById('stoAxisMask').style.display = 'none';
+      document.getElementById('rsiAxisMask').style.display = 'none';
+      document.getElementById('stoResizeHandle').style.display = 'none';
+      document.getElementById('rsiResizeHandle').style.display = 'none';
       renderIndMenus(); closeModal('indModal');
     }
 
