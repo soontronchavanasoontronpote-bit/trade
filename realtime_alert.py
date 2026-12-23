@@ -469,7 +469,7 @@ def exness_ws_loop():
         time.sleep(wait_sec)
 
 def fetch_tv_usd_red_news_30d(target_currency="USD"):
-    """ดึงข่าวกล่องแดง (importance == 1) และข่าวใหญ่ FOMC/CPI/NFP จาก TradingView ล่วงหน้า 30 วัน (ไม่เอาเวลาซ้ำ)"""
+    """ดึงข่าวกล่องแดง (importance == 1) และข่าวสำคัญที่ตรงคำค้นจาก TradingView ล่วงหน้า 30 วัน (ไม่เอาเวลาซ้ำ)"""
     now_utc = datetime.now(timezone.utc)
     cutoff_utc = now_utc + timedelta(days=30)
 
@@ -485,7 +485,12 @@ def fetch_tv_usd_red_news_30d(target_currency="USD"):
         "countries": "US" if target_currency.upper() == "USD" else "",
     }
 
-    must_include_keywords = ("fomc", "cpi", "nonfarm", "payroll", "interest rate", "pce", "gdp")
+    must_include_keywords = (
+        "fomc", "minutes", "interest rate", "fed chair", "powell",
+        "cpi", "ppi", "pce", "retail sales",
+        "nonfarm", "payroll", "unemployment rate", "jolts", "adp",
+        "gdp", "ism manufacturing", "ism services", "consumer confidence"
+    )
     collected = []
     seen_times = set()
 
@@ -506,9 +511,9 @@ def fetch_tv_usd_red_news_30d(target_currency="USD"):
             if currency != target_currency.upper():
                 continue
 
-            # รับข่าว importance == 1 หรือข่าวสำคัญที่ TradingView อาจให้ importance == 0 (เช่น FOMC Minutes)
+            # รับข่าวกล่องแดง (importance == 1) หรือข่าวสำคัญที่ชื่อตรงกับคำค้น (ไม่สนว่า TradingView จะให้ 0 หรือ -1)
             is_high = importance == 1
-            is_major_keyword = (importance == 0) and any(k in title_low for k in must_include_keywords)
+            is_major_keyword = any(k in title_low for k in must_include_keywords)
             if not (is_high or is_major_keyword):
                 continue
 
