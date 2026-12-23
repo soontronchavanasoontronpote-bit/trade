@@ -323,10 +323,17 @@
       background: rgba(255, 59, 48, 0.14);
       border: 1px solid rgba(255, 59, 48, 0.45);
       border-radius: 4px;
-      padding: 1px 5px;
+      padding: 2px 6px;
       margin-top: 3px;
-      display: none;
+      display: inline-block;
+      text-align: right;
+      line-height: 1.35;
       font-variant-numeric: tabular-nums;
+    }
+    .mt5-news-countdown.empty {
+      color: #9ea6b5;
+      background: rgba(158, 166, 181, 0.12);
+      border-color: rgba(158, 166, 181, 0.35);
     }
 
     .view-page {
@@ -580,7 +587,7 @@
     <div class="mt5-price-wrap">
       <div class="mt5-price-badge" id="livePrice">---</div>
       <div class="mt5-countdown" id="candleTimer">--:--</div>
-      <div class="mt5-news-countdown" id="newsTimer"></div>
+      <div class="mt5-news-countdown empty" id="newsTimer">⚪ ไม่มีข่าวกล่องแดง</div>
     </div>
 
     <div id="stoAxisMask" class="axis-mask">
@@ -1192,7 +1199,6 @@
     dragZone.addEventListener('touchmove', (e) => {
       if (!isDraggingY || isChartLocked() || e.touches.length !== 1) return;
       const deltaGap = (e.touches[0].clientY - dragStartY) * 0.004;
-      // ลากขึ้น (ขยายแท่งเทียน) = ไม่จำกัด | ลากลง (หดแท่งเทียน) = ได้สุดที่ 0.499 (หดแบนที่สุดเท่าที่กราฟไม่หาย)
       gapTop = Math.min(0.499, startGapTop + deltaGap);
       gapBottom = Math.min(0.499, startGapBottom + deltaGap);
       applyGap(); e.preventDefault();
@@ -1593,9 +1599,8 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fetchLivePrice(); });
     window.addEventListener('resize', () => chart.resize());
 
-    // ---------- Red News Countdown (ForexFactory USD High Impact) ----------
-    let nextRedNewsTs = null;
-    let nextRedNewsDateLabel = '';
+    // ---------- Red News (แสดง 2 อันที่ยังไม่ถึง พร้อมวันที่ อัปเดตอัตโนมัติ) ----------
+    let redNewsItems = [];
 
     async function loadNextRedNews() {
       try {
@@ -1607,42 +1612,30 @@
           .filter(n => !isNaN(n.ts) && n.ts > now)
           .sort((a, b) => a.ts - b.ts);
 
-        if (upcoming.length > 0) {
-          nextRedNewsTs = upcoming[0].ts;
-          nextRedNewsDateLabel = new Date(nextRedNewsTs).toLocaleDateString('th-TH', {
-            day: 'numeric', month: 'short'
-          });
-        } else {
-          nextRedNewsTs = null;
-        }
-        updateNewsCountdown();
-      } catch (e) {}
+        // เอาเฉพาะ 2 อันแรกที่ยังไม่ถึงเวลา
+        redNewsItems = upcoming.slice(0, 2);
+        renderRedNews();
+      } catch (e) {
+        renderRedNews();
+      }
     }
 
-    function updateNewsCountdown() {
+    function renderRedNews() {
       const el = document.getElementById('newsTimer');
       if (!el) return;
-      if (!nextRedNewsTs) {
-        el.style.display = 'none';
+      if (!redNewsItems || redNewsItems.length === 0) {
+        el.innerHTML = '⚪ ไม่มีข่าวกล่องแดง';
+        el.classList.add('empty');
+        el.style.display = 'inline-block';
         return;
       }
-      const diff = nextRedNewsTs - Date.now();
-      if (diff <= 0) {
-        el.style.display = 'none';
-        loadNextRedNews();
-        return;
-      }
-      const totalSec = Math.floor(diff / 1000);
-      const days = Math.floor(totalSec / 86400);
-      const hrs = Math.floor((totalSec % 86400) / 3600);
-      const mins = Math.floor((totalSec % 3600) / 60);
-      const secs = totalSec % 60;
-      const pad = (n) => String(n).padStart(2, '0');
-      const timeStr = days > 0
-        ? `${days}d ${pad(hrs)}:${pad(mins)}:${pad(secs)}`
-        : `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
-
-      el.textContent = `🔴 ${nextRedNewsDateLabel} • ${timeStr}`;
+      el.classList.remove('empty');
+      el.innerHTML = redNewsItems.map(n => {
+        const dt = new Date(n.ts);
+        const dateStr = dt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+        const timeStr = dt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+        return `<div>🔴 ${dateStr} ${timeStr}</div>`;
+      }).join('');
       el.style.display = 'inline-block';
     }
 
@@ -1650,7 +1643,6 @@
     document.getElementById('renderUrl').value = getRenderUrl();
     renderAlerts(); renderIndAlerts(); syncIndAlertsToRender(); loadHistory(currentTF);
     loadNextRedNews();
-    setInterval(updateNewsCountdown, 1000);
     setInterval(loadNextRedNews, 15 * 60 * 1000);
   </script>
 </body>
