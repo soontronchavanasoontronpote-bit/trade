@@ -35,6 +35,10 @@ cached_access_point = None
 candle_store = {}
 alerts_list = []
 
+# เก็บสถานะเปิด-ปิด และข้อความแยกของแต่ละ TF
+indicator_alerts_config = {}
+last_ind_alert_bar_ts = {}
+
 TF_MS = {
     "1min": 60000,
     "3min": 180000,
@@ -214,7 +218,126 @@ def send_telegram(msg: str):
     except Exception as e:
         print(f"[TELEGRAM ERROR] {e}", flush=True)
 
+def format_tf_msg(cfg: dict, msg_key: str, default_msg: str, tf_label: str, val: float, price: float) -> str:
+    tpl = str(cfg.get(msg_key, "")).strip()
+    if not tpl:
+        return default_msg
+    return (
+        tpl.replace("{tf}", tf_label)
+        .replace("{val}", f"{val:.2f}")
+        .replace("{price}", f"{price:.2f}")
+    )
+
+def calc_stochastic_last(candles: list, k_len: int = 9, k_smooth: int = 3, d_smooth: int = 3):
+    n = len(candles)
+    if n < k_len + k_smooth + d_smooth:
+        return None, None
+    raw_k = []
+    for i in range(n):
+        if i < k_len - 1:
+            raw_k.append(None)
+            continue
+        window = candles[i - k_len + 1 : i + 1]
+        lo = min(c["low"] for c in window)
+        hi = max(c["high"] for c in window)
+        raw_k.append(50.0 if hi == lo else ((candles[i]["close"] - lo) / (hi - lo)) * 100.0)
+
+    def sma(arr, p):
+        out = []
+        for i in range(len(arr)):
+            if i < p - 1:
+                out.append(None)
+                continue
+            vals = [x for x in arr[i - p + 1 : i + 1] if x is not None]
+            out.append(sum(vals) / p if len(vals) == p else None)
+        return out
+
+    sk = sma(raw_k, k_smooth)
+    sd = sma(sk, d_smooth)
+    return sk[-1], sd[-1]
+
+def calc_rsi_last(candles: list, period: int = 14):
+    n = len(candles)
+    if n <= period:
+        return None
+    sum_gain = 0.0
+    sum_loss = 0.0
+    rsi_val = None
+    for i in range(1, n):
+        diff = candles[i]["close"] - candles[i - 1]["close"]
+        gain = diff if diff > 0 else 0.0
+        loss = -diff if diff < 0 else 0.0
+        if i <= period:
+            sum_gain += gain
+            sum_loss += loss
+            if i == period:
+                avg_g = sum_gain / period
+                avg_l = sum_loss / period
+                rs = 100.0 if avg_l == 0 else avg_g / avg_l
+                rsi_val = 100.0 - (100.0 / (1.0 + rs))
+        else:
+            sum_gain = ((sum_gain * (period - 1)) + gain) / period
+            sum_loss = ((sum_loss * (period - 1)) + loss) / period
+            rs = 100.0 if sum_loss == 0 else sum_gain / sum_loss
+            rsi_val = 100.0 - (100.0 / (1.0 + rs))
+    return rsi_val
+
+def check_closed_candle_indicator_alerts(tf: str, closed_candles: list):
+    cfg = indicator_alerts_config.get(tf)
+    if not cfg or not isinstance(cfg, dict) or (not cfg.get("sto") and not cfg.get("rsi")):
+        return
+    if len(closed_candles) < 30:
+        hist = fetch_exness_history(tf, count=200)
+        if hist:
+            merged = {c["timestamp"]: c for c in hist}
+            for c in closed_candles:
+                merged[c["timestamp"]] = c
+            closed_candles = sorted(merged.values(), key=lambda x: x["timestamp"])
+    if len(closed_candles) < 20:
+        return
+
+    closed_ts = closed_candles[-1]["timestamp"]
+    tf_label = TF_TO_EXNESS.get(tf, tf)
+    close_price = closed_candles[-1]["close"]
+
+    if cfg.get("sto"):
+        key = f"{tf}_sto"
+        if last_ind_alert_bar_ts.get(key) != closed_ts:
+            k_val, _ = calc_stochastic_last(closed_candles, 9, 3, 3)
+            if k_val is not None:
+                if k_val >= 80:
+                    last_ind_alert_bar_ts[key] = closed_ts
+                    default_msg = f"🔴 XAUUSD [{tf_label}] STO Overbought!\nปิดแท่ง Stoch(9,3,3): {k_val:.2f} (≥ 80)\nราคาปิด: {close_price:.2f}"
+                    msg = format_tf_msg(cfg, "sto_ob", default_msg, tf_label, k_val, close_price)
+                    print(f"[IND ALERT] {msg}", flush=True)
+                    threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
+                elif k_val <= 20:
+                    last_ind_alert_bar_ts[key] = closed_ts
+                    default_msg = f"🟢 XAUUSD [{tf_label}] STO Oversold!\nปิดแท่ง Stoch(9,3,3): {k_val:.2f} (≤ 20)\nราคาปิด: {close_price:.2f}"
+                    msg = format_tf_msg(cfg, "sto_os", default_msg, tf_label, k_val, close_price)
+                    print(f"[IND ALERT] {msg}", flush=True)
+                    threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
+
+    if cfg.get("rsi"):
+        key = f"{tf}_rsi"
+        if last_ind_alert_bar_ts.get(key) != closed_ts:
+            rsi_val = calc_rsi_last(closed_candles, 14)
+            if rsi_val is not None:
+                if rsi_val >= 70:
+                    last_ind_alert_bar_ts[key] = closed_ts
+                    default_msg = f"🔴 XAUUSD [{tf_label}] RSI Overbought!\nปิดแท่ง RSI(14): {rsi_val:.2f} (≥ 70)\nราคาปิด: {close_price:.2f}"
+                    msg = format_tf_msg(cfg, "rsi_ob", default_msg, tf_label, rsi_val, close_price)
+                    print(f"[IND ALERT] {msg}", flush=True)
+                    threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
+                elif rsi_val <= 30:
+                    last_ind_alert_bar_ts[key] = closed_ts
+                    default_msg = f"🟢 XAUUSD [{tf_label}] RSI Oversold!\nปิดแท่ง RSI(14): {rsi_val:.2f} (≤ 30)\nราคาปิด: {close_price:.2f}"
+                    msg = format_tf_msg(cfg, "rsi_os", default_msg, tf_label, rsi_val, close_price)
+                    print(f"[IND ALERT] {msg}", flush=True)
+                    threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
+
 def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
+    prev_bid = latest_tick.get("bid")
     latest_tick["bid"] = bid
     latest_tick["ask"] = ask
     latest_tick["price"] = bid
@@ -230,19 +353,32 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
             b["close"] = bid
             b["volume"] += 1
         elif not arr or bucket > arr[-1]["timestamp"]:
+            had_prev_bar = len(arr) > 0
             arr.append({"timestamp": bucket, "open": bid, "high": bid, "low": bid, "close": bid, "volume": 1})
             if len(arr) > MAX_CANDLES:
                 del arr[:-MAX_CANDLES]
+            if had_prev_bar:
+                closed_snapshot = list(arr[:-1])
+                threading.Thread(
+                    target=check_closed_candle_indicator_alerts,
+                    args=(tf, closed_snapshot),
+                    daemon=True,
+                ).start()
 
     for a in alerts_list:
         if a.get("triggered"):
             continue
-        cond = a.get("cond")
         target = float(a.get("price", 0))
-        if (cond == "above" and bid >= target) or (cond == "below" and bid <= target):
+        if prev_bid is None:
+            hit = abs(bid - target) <= 0.01
+        else:
+            hit = (prev_bid < target <= bid) or (prev_bid > target >= bid) or (bid == target)
+
+        if hit:
             a["triggered"] = True
-            txt = f"XAUUSD (Exness) Alert!\nราคา{'ทะลุขึ้น >=' if cond == 'above' else 'หลุดลง <='} {target:.2f}\nราคาล่าสุด (Bid): {bid:.2f}"
-            print(f"[ALERT HIT] {cond} {target:.2f} (bid={bid:.2f})", flush=True)
+            custom_msg = str(a.get("message", "")).strip()
+            txt = custom_msg if custom_msg else f"XAUUSD (Exness) Alert!\nราคาวิ่งผ่าน {target:.2f}\nราคาล่าสุด (Bid): {bid:.2f}"
+            print(f"[ALERT HIT] cross {target:.2f} (prev={prev_bid}, bid={bid:.2f})", flush=True)
             threading.Thread(target=send_telegram, args=(txt,), daemon=True).start()
 
 def exness_ws_loop():
@@ -376,6 +512,21 @@ def manage_alerts():
             print(f"[ALERTS SYNC] total={len(alerts_list)} active={active_cnt}", flush=True)
         return jsonify({"ok": True, "count": len(alerts_list)})
     return jsonify(alerts_list)
+
+@app.route("/indicator-alerts", methods=["GET", "POST"])
+def manage_indicator_alerts():
+    global indicator_alerts_config
+    if request.method == "POST":
+        data = request.get_json(silent=True)
+        if isinstance(data, dict):
+            indicator_alerts_config = data
+            enabled_summary = [
+                f"{TF_TO_EXNESS.get(k, k)}:{'STO' if v.get('sto') else ''}{'/RSI' if v.get('rsi') else ''}"
+                for k, v in indicator_alerts_config.items() if isinstance(v, dict) and (v.get("sto") or v.get("rsi"))
+            ]
+            print(f"[IND ALERTS SYNC] {enabled_summary}", flush=True)
+        return jsonify({"ok": True, "config": indicator_alerts_config})
+    return jsonify(indicator_alerts_config)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
