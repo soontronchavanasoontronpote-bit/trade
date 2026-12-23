@@ -93,11 +93,10 @@
     }
     .db-btn.cancel { background: rgba(239,68,68,0.85); border-color: #fca5a5; }
 
-    /* มุมแสดงราคา/คู่เงินบนกราฟสไตล์ MT5 */
     .chart-wrap { position: relative; flex: 1; width: 100%; min-height: 0; background: #000000; }
     #chart { width: 100%; height: 100%; touch-action: none; }
 
-    /* วงล้อเมนูลัดสไตล์ MT5 (Radial Menu) */
+    /* Radial Menu */
     #mt5RadialOverlay {
       display: none;
       position: fixed;
@@ -152,7 +151,6 @@
     .r-item:active { background: rgba(255,255,255,0.16); }
     .r-item.active { color: #60a5fa; }
 
-    /* กล่องปิดทับตัวเลข 100/60/20 เดิมทางขวาสุด แล้วแสดง 80/20 (STO) และ 70/30 (RSI) แทน */
     .axis-mask {
       display: none;
       position: absolute;
@@ -183,7 +181,6 @@
       background: #7f8694;
     }
 
-    /* กล่องข้อมูล Stoch & RSI แบบลอยตาม Crosshair (สไตล์ MT5) */
     #mt5CrosshairBox {
       display: none;
       position: absolute;
@@ -202,7 +199,6 @@
     .ch-row { display: flex; justify-content: space-between; gap: 10px; }
     .ch-val { font-weight: 700; font-variant-numeric: tabular-nums; }
 
-    /* พื้นที่ลากนิ้วย่อ-ขยายกราฟบนแถบราคาด้านขวา (Y-Axis Drag Zone) */
     #yAxisDragZone {
       position: absolute;
       top: 0;
@@ -262,7 +258,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* หน้า Quotes แบบ MT5 */
     .view-page {
       display: none;
       flex: 1;
@@ -286,7 +281,6 @@
     .q-big.up { color: #00c805; }
     .q-lbl { font-size: 10px; color: #6c7380; }
 
-    /* หน้า Alerts & Settings */
     .card {
       background: #14181f;
       border: 1px solid #232832;
@@ -301,7 +295,7 @@
       background: #0b0e13;
       border: 1px solid #2d3442;
       color: #fff;
-      padding: 9px 10px;
+      padding: 8px 10px;
       border-radius: 6px;
       font-size: 13px;
     }
@@ -329,51 +323,60 @@
     .alert-msg { font-size: 11px; color: #fbbf24; margin-top: 3px; }
     .alert-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 
-    /* สรุป TF ที่เปิดใช้งานในหน้า Alerts */
-    .tf-summary-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
+    /* รายการ STO/RSI แยกข้อความไว้หลัง Checkbox ของแต่ละ TF */
+    .tf-alert-card {
+      background: #0b0e13;
+      border: 1px solid #232832;
+      border-radius: 8px;
+      padding: 8px 10px;
       margin-bottom: 8px;
     }
-    .tf-chip {
-      background: rgba(47,128,237,0.16);
-      border: 1px solid rgba(47,128,237,0.45);
-      color: #60a5fa;
-      font-size: 11px;
-      font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 12px;
-    }
-
-    /* แท็บเลือก TF ใน Popup */
-    .tf-tabs {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
-      margin-bottom: 12px;
-    }
-    .tf-tab-btn {
-      background: #0b0e13;
-      border: 1px solid #2d3442;
-      color: #9ea6b5;
-      padding: 8px 4px;
-      border-radius: 6px;
+    .tf-alert-head {
       font-size: 12px;
       font-weight: 700;
+      color: #e6e9ef;
+      margin-bottom: 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #1e2430;
+    }
+    .ind-inline-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+    }
+    .ind-inline-lbl {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 72px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #d0d4dc;
       cursor: pointer;
     }
-    .tf-tab-btn.has-on {
-      border-color: #00c805;
-      color: #e6e9ef;
+    .ind-inline-lbl input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: #2f80ed;
     }
-    .tf-tab-btn.active {
-      background: #2f80ed;
-      border-color: #2f80ed;
+    .ind-inline-inputs {
+      display: flex;
+      flex: 1;
+      gap: 4px;
+      min-width: 0;
+    }
+    .ind-mini-input {
+      flex: 1;
+      min-width: 0;
+      background: #14181f;
+      border: 1px solid #2d3442;
       color: #fff;
+      padding: 6px 7px;
+      border-radius: 5px;
+      font-size: 11px;
     }
 
-    /* MT5 Checkbox Row */
     .check-row {
       display: flex;
       align-items: center;
@@ -389,7 +392,6 @@
       accent-color: #2f80ed;
     }
 
-    /* MT5 Bottom Navigation Bar */
     .mt5-bottom {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -414,7 +416,6 @@
     .bnav-btn .ico { font-size: 18px; line-height: 1; }
     .bnav-btn.active { color: #2f80ed; }
 
-    /* Modals */
     .modal-overlay {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72);
       z-index: 100; align-items: flex-end; justify-content: center;
@@ -454,7 +455,7 @@
       </button>
       <button class="tb-btn" onclick="openModal('indModal')" title="Indicators">ƒ</button>
       <button class="tb-btn" onclick="openModal('drawModal')" title="Objects">△</button>
-      <button class="tb-btn" id="magnetBtn" onclick="toggleMagnet()" title="Magnet Mode (เหมือน TradingView)">🧲</button>
+      <button class="tb-btn" id="magnetBtn" onclick="toggleMagnet()" title="Magnet Mode">🧲</button>
       <button class="tb-btn" id="lockBtn" onclick="toggleManualLock()" title="ล็อก / ปลดล็อกหน้าจอกราฟ">🔓</button>
       <button class="tb-btn" onclick="undoLastDrawing()" title="Undo Line">↩</button>
     </div>
@@ -465,7 +466,6 @@
     </div>
   </div>
 
-  <!-- แถบแจ้งสถานะตอนกำลังวาดเส้น (สไตล์ MT5) -->
   <div id="drawBanner">
     <span id="drawBannerText">แตะวางจุดบนกราฟเพื่อลากเส้น...</span>
     <div class="db-actions">
@@ -474,7 +474,7 @@
     </div>
   </div>
 
-  <!-- หน้า 1: Chart (หน้าหลักแบบ MT5) -->
+  <!-- หน้า 1: Chart -->
   <div class="chart-wrap" id="page-chart">
     <div class="mt5-overlay-info">
       <div class="mt5-sym-title">
@@ -508,7 +508,6 @@
     <div id="chart"></div>
   </div>
 
-  <!-- วงล้อเมนูลัดสไตล์ MT5 -->
   <div id="mt5RadialOverlay" onclick="if(event.target===this) closeRadialMenu()">
     <div class="radial-ring" id="radialRing">
       <div class="radial-hole" onclick="closeRadialMenu()">✕</div>
@@ -536,7 +535,7 @@
     </div>
   </div>
 
-  <!-- หน้า 3: Alerts (สะอาดตา — กดปุ่มเปิด Popup ตั้งค่า STO/RSI ราย TF) -->
+  <!-- หน้า 3: Alerts (ข้อความอยู่หลัง Checkbox ของแต่ละ TF เลย) -->
   <div class="view-page" id="page-alerts">
     <div class="card">
       <div class="card-title">Render Server URL (Exness & Telegram)</div>
@@ -559,10 +558,11 @@
     </div>
 
     <div class="card">
-      <div class="card-title">STO (80/20) & RSI (70/30) Alert • ราย TF</div>
-      <div id="indAlertSummary" class="tf-summary-chips"></div>
-      <button class="mt5-btn ghost" style="margin-bottom:6px;" onclick="openIndAlertModal()">⚙️ ตั้งค่า STO / RSI Alert (เลือก TF & ข้อความ)</button>
-      <div id="indSyncStatus" style="font-size:11px; color:#8f96a3;">*รอปิดแท่งเทียนของ TF นั้นๆ ก่อนจึงจะแจ้งเตือน</div>
+      <div class="card-title">STO (80/20) & RSI (70/30) ALERT • รอปิดแท่ง</div>
+      <div style="font-size:11px; color:#8f96a3; margin-bottom:8px;">*ติ๊กเปิดช่องไหน ช่องพิมพ์ข้อความ (OB / OS) ของ TF นั้นจะขึ้นมาต่อท้ายทันที</div>
+      <div id="indAlertList"></div>
+      <button class="mt5-btn" style="width:100%; margin-top:4px;" onclick="syncIndAlertsToRender()">บันทึกและซิงก์ STO / RSI Alert</button>
+      <div id="indSyncStatus" style="font-size:11px; color:#8f96a3; margin-top:6px;"></div>
     </div>
 
     <div class="card">
@@ -584,7 +584,7 @@
     </div>
   </div>
 
-  <!-- MT5 Bottom Navigation Bar -->
+  <!-- Bottom Nav -->
   <div class="mt5-bottom">
     <button class="bnav-btn" id="nav-quotes" onclick="switchTab('quotes')">
       <span class="ico">⇅</span>
@@ -604,42 +604,6 @@
     </button>
   </div>
 
-  <!-- Modal: ตั้งค่า STO / RSI Alert แยกแต่ละ TF -->
-  <div class="modal-overlay" id="indAlertModal" onclick="if(event.target===this) closeModal('indAlertModal')">
-    <div class="modal-box">
-      <div class="modal-head">
-        <span>⚙️ ตั้งค่า STO / RSI Alert ราย TF</span>
-        <button class="tb-btn" onclick="closeModal('indAlertModal')">✕</button>
-      </div>
-      <div class="section-lbl">1. เลือก TIMEFRAME ที่ต้องการตั้งค่า</div>
-      <div class="tf-tabs" id="indTfTabs"></div>
-
-      <div class="section-lbl" id="indModalTfTitle">2. ตั้งค่าของ TF: M5</div>
-      <div style="display:flex; gap:16px; margin-bottom:10px; background:#0b0e13; padding:8px 12px; border-radius:6px; border:1px solid #232832;">
-        <label class="check-row" style="padding:0; flex:1;">
-          <input type="checkbox" id="modalStoEnable" onchange="saveCurrentModalTfToMemory()" />
-          <span>เปิด STO (80/20)</span>
-        </label>
-        <label class="check-row" style="padding:0; flex:1;">
-          <input type="checkbox" id="modalRsiEnable" onchange="saveCurrentModalTfToMemory()" />
-          <span>เปิด RSI (70/30)</span>
-        </label>
-      </div>
-
-      <div class="section-lbl">3. ข้อความแจ้งเตือนเฉพาะ TF นี้ (เว้นว่าง = ค่ามาตรฐาน)</div>
-      <label class="field-lbl">🔴 STO Overbought (≥ 80)</label>
-      <input type="text" class="mt5-input full" id="modalMsgStoOb" oninput="saveCurrentModalTfToMemory()" placeholder="ใช้ {tf}, {val}, {price} ได้" />
-      <label class="field-lbl">🟢 STO Oversold (≤ 20)</label>
-      <input type="text" class="mt5-input full" id="modalMsgStoOs" oninput="saveCurrentModalTfToMemory()" placeholder="ใช้ {tf}, {val}, {price} ได้" />
-      <label class="field-lbl">🔴 RSI Overbought (≥ 70)</label>
-      <input type="text" class="mt5-input full" id="modalMsgRsiOb" oninput="saveCurrentModalTfToMemory()" placeholder="ใช้ {tf}, {val}, {price} ได้" />
-      <label class="field-lbl">🟢 RSI Oversold (≤ 30)</label>
-      <input type="text" class="mt5-input full" id="modalMsgRsiOs" oninput="saveCurrentModalTfToMemory()" placeholder="ใช้ {tf}, {val}, {price} ได้" />
-
-      <button class="mt5-btn" style="width:100%; margin-top:4px;" onclick="saveAndCloseIndAlertModal()">บันทึกและซิงก์ขึ้น Render</button>
-    </div>
-  </div>
-
   <!-- Modal: Indicators -->
   <div class="modal-overlay" id="indModal" onclick="if(event.target===this) closeModal('indModal')">
     <div class="modal-box">
@@ -655,7 +619,7 @@
     </div>
   </div>
 
-  <!-- Modal: Objects / วาดเส้น + ตั้งค่า Fibonacci -->
+  <!-- Modal: Objects -->
   <div class="modal-overlay" id="drawModal" onclick="if(event.target===this) closeModal('drawModal')">
     <div class="modal-box">
       <div class="modal-head">
@@ -681,7 +645,7 @@
     </div>
   </div>
 
-  <!-- Modal: ตั้งค่า Fibonacci Levels -->
+  <!-- Modal: Fibonacci -->
   <div class="modal-overlay" id="fiboModal" onclick="if(event.target===this) closeModal('fiboModal')">
     <div class="modal-box">
       <div class="modal-head">
@@ -737,14 +701,12 @@
       { key: '1week', label: 'W1' }
     ];
 
-    // โครงสร้างใหม่: แยกเปิด/ปิดและข้อความของแต่ละ TF ออกจากกันทั้งหมด
     let indAlertsConfig = JSON.parse(localStorage.getItem('ind_alerts_config_v2') || 'null') || {};
     ALL_TFS.forEach(t => {
       if (!indAlertsConfig[t.key]) {
         indAlertsConfig[t.key] = { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
       }
     });
-    let selectedIndModalTF = '5min';
 
     let currentTF = '5min';
     let pollTimer = null;
@@ -762,7 +724,6 @@
 
     let latestStoData = [];
     let latestRsiData = [];
-
     let isCrosshairActive = false;
     let isDrawingActive = false;
     let isModalOpen = false;
@@ -785,113 +746,70 @@
     }
 
     const chBox = document.getElementById('mt5CrosshairBox');
-
-    function isChartLocked() {
-      return isManualLocked || isDrawingActive || isCrosshairActive || isModalOpen;
-    }
-
+    function isChartLocked() { return isManualLocked || isDrawingActive || isCrosshairActive || isModalOpen; }
     function syncChartLock() {
       const locked = isChartLocked();
-      chart.setScrollEnabled(!locked);
-      chart.setZoomEnabled(!locked);
+      chart.setScrollEnabled(!locked); chart.setZoomEnabled(!locked);
       const chartEl = document.getElementById('chart');
-      if (chartEl) {
-        chartEl.style.touchAction = locked ? 'none' : 'pan-x pan-y';
-      }
+      if (chartEl) chartEl.style.touchAction = locked ? 'none' : 'pan-x pan-y';
       const lockBtn = document.getElementById('lockBtn');
-      if (lockBtn) {
-        lockBtn.textContent = locked ? '🔒' : '🔓';
-        lockBtn.classList.toggle('locked', locked);
-      }
+      if (lockBtn) { lockBtn.textContent = locked ? '🔒' : '🔓'; lockBtn.classList.toggle('locked', locked); }
     }
-
-    function toggleManualLock() {
-      isManualLocked = !isManualLocked;
-      syncChartLock();
-    }
-
+    function toggleManualLock() { isManualLocked = !isManualLocked; syncChartLock(); }
     function setCrosshairVisible(show) {
       isCrosshairEnabled = show;
       chart.setStyles({
         crosshair: {
-          show: show,
-          horizontal: { show: show, line: { show: show, color: '#6b7280' }, text: { show: show, backgroundColor: '#2f80ed', color: '#fff' } },
-          vertical: { show: show, line: { show: show, color: '#6b7280' }, text: { show: show, backgroundColor: '#2f80ed', color: '#fff' } }
+          show,
+          horizontal: { show, line: { show, color: '#6b7280' }, text: { show, backgroundColor: '#2f80ed', color: '#fff' } },
+          vertical: { show, line: { show, color: '#6b7280' }, text: { show, backgroundColor: '#2f80ed', color: '#fff' } }
         }
       });
-      if (!show) {
-        chBox.style.display = 'none';
-        if (isCrosshairActive) {
-          isCrosshairActive = false;
-          syncChartLock();
-        }
-      }
+      if (!show) { chBox.style.display = 'none'; if (isCrosshairActive) { isCrosshairActive = false; syncChartLock(); } }
     }
-
     function hideCrosshairBox() { setCrosshairVisible(false); }
 
     const RADIAL_ITEMS = [
-      { label: 'M1', tf: '1min', angle: -135 },
-      { label: 'M3', tf: '3min', angle: -108 },
-      { label: 'M5', tf: '5min', angle: -81 },
-      { label: 'M15', tf: '15min', angle: -54 },
-      { label: 'M30', tf: '30min', angle: -27 },
-      { label: 'H1', tf: '1h', angle: 0 },
-      { label: 'H2', tf: '2h', angle: 27 },
-      { label: 'H4', tf: '4h', angle: 54 },
+      { label: 'M1', tf: '1min', angle: -135 }, { label: 'M3', tf: '3min', angle: -108 },
+      { label: 'M5', tf: '5min', angle: -81 }, { label: 'M15', tf: '15min', angle: -54 },
+      { label: 'M30', tf: '30min', angle: -27 }, { label: 'H1', tf: '1h', angle: 0 },
+      { label: 'H2', tf: '2h', angle: 27 }, { label: 'H4', tf: '4h', angle: 54 },
       { label: 'D1', tf: '1day', angle: 81 },
       { label: 'ƒ', action: () => { closeRadialMenu(); openModal('indModal'); }, angle: 120 },
       { label: '△', action: () => { closeRadialMenu(); openModal('drawModal'); }, angle: 150 },
       { label: '🧲', action: () => { toggleMagnet(); closeRadialMenu(); }, angle: 180 },
       { label: '🔒', action: () => { toggleManualLock(); closeRadialMenu(); }, angle: -165 }
     ];
-
     function buildRadialMenu() {
       const ring = document.getElementById('radialRing');
       ring.querySelectorAll('.r-item').forEach(el => el.remove());
-      const radius = 104;
       RADIAL_ITEMS.forEach(item => {
         const btn = document.createElement('button');
         btn.className = 'r-item' + (item.tf && item.tf === currentTF ? ' active' : '');
         btn.textContent = item.label;
         const rad = (item.angle * Math.PI) / 180;
-        btn.style.left = `calc(50% + ${Math.cos(rad) * radius}px - 22px)`;
-        btn.style.top = `calc(50% + ${Math.sin(rad) * radius}px - 22px)`;
-        btn.onclick = () => {
-          if (item.tf) { pickTF(item.tf, item.label); closeRadialMenu(); }
-          else if (item.action) item.action();
-        };
+        btn.style.left = `calc(50% + ${Math.cos(rad) * 104}px - 22px)`;
+        btn.style.top = `calc(50% + ${Math.sin(rad) * 104}px - 22px)`;
+        btn.onclick = () => { if (item.tf) { pickTF(item.tf, item.label); closeRadialMenu(); } else if (item.action) item.action(); };
         ring.appendChild(btn);
       });
     }
-
-    function openRadialMenu() {
-      hideCrosshairBox(); buildRadialMenu(); isModalOpen = true; syncChartLock();
-      document.getElementById('mt5RadialOverlay').classList.add('show');
-    }
-    function closeRadialMenu() {
-      document.getElementById('mt5RadialOverlay').classList.remove('show');
-      isModalOpen = false; if (!isDrawingActive) syncChartLock();
-    }
+    function openRadialMenu() { hideCrosshairBox(); buildRadialMenu(); isModalOpen = true; syncChartLock(); document.getElementById('mt5RadialOverlay').classList.add('show'); }
+    function closeRadialMenu() { document.getElementById('mt5RadialOverlay').classList.remove('show'); isModalOpen = false; if (!isDrawingActive) syncChartLock(); }
 
     function updateAxisMask(maskId, topLblId, botLblId, bounding, yAxis, topVal, botVal) {
       const mask = document.getElementById(maskId), wrap = document.getElementById('page-chart');
       if (!mask || !wrap) return;
-      mask.style.display = 'block';
-      mask.style.top = bounding.top + 'px';
-      mask.style.height = bounding.height + 'px';
-      mask.style.width = Math.max(48, wrap.clientWidth - bounding.width) + 'px';
+      mask.style.display = 'block'; mask.style.top = bounding.top + 'px';
+      mask.style.height = bounding.height + 'px'; mask.style.width = Math.max(48, wrap.clientWidth - bounding.width) + 'px';
       const elTop = document.getElementById(topLblId), elBot = document.getElementById(botLblId);
       if (elTop) elTop.style.top = yAxis.convertToPixel(topVal) + 'px';
       if (elBot) elBot.style.top = yAxis.convertToPixel(botVal) + 'px';
     }
-
     function drawDashedLevels(ctx, bounding, yAxis, levels) {
       levels.forEach(val => {
-        const y = yAxis.convertToPixel(val);
-        if (y < 0 || y > bounding.height) return;
-        ctx.save(); ctx.beginPath(); ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = '#7f8694'; ctx.lineWidth = 1;
+        const y = yAxis.convertToPixel(val); if (y < 0 || y > bounding.height) return;
+        ctx.save(); ctx.beginPath(); ctx.setLineDash([4, 4]); ctx.strokeStyle = '#7f8694'; ctx.lineWidth = 1;
         ctx.moveTo(0, y); ctx.lineTo(bounding.width, y); ctx.stroke(); ctx.restore();
       });
     }
@@ -899,17 +817,13 @@
     klinecharts.registerOverlay({
       name: 'customFibo', totalStep: 3, needDefaultPointFigure: true, needDefaultXAxisFigure: true, needDefaultYAxisFigure: true,
       createPointFigures: ({ coordinates, overlay, bounding }) => {
-        const points = overlay.points || [];
-        if (coordinates.length < 2 || points.length < 2) return [];
-        const p1 = points[0], p2 = points[1];
-        const y1 = coordinates[0].y, y2 = coordinates[1].y;
+        const points = overlay.points || []; if (coordinates.length < 2 || points.length < 2) return [];
+        const p1 = points[0], p2 = points[1], y1 = coordinates[0].y, y2 = coordinates[1].y;
         const valDiff = p1.value - p2.value, yDiff = y1 - y2;
         const startX = Math.min(coordinates[0].x, coordinates[1].x), endX = bounding.width;
         const lines = [], texts = [];
         fiboLevels.forEach(lvl => {
-          const y = y2 + yDiff * lvl;
-          const pct = `${(lvl * 100).toFixed(1)}%`;
-          const price = (p2.value + valDiff * lvl).toFixed(2);
+          const y = y2 + yDiff * lvl, pct = `${(lvl * 100).toFixed(1)}%`, price = (p2.value + valDiff * lvl).toFixed(2);
           lines.push({ coordinates: [{ x: startX, y }, { x: endX, y }] });
           texts.push({ x: endX - 6, y: y - 3, text: fiboShowPrice ? `${pct} (${price})` : pct, align: 'right', baseline: 'bottom' });
         });
@@ -926,18 +840,13 @@
       openModal('fiboModal');
     }
     function saveFiboSettings() {
-      const inp = document.getElementById('fiboLevelsInput').value;
-      const parsed = inp.split(',').map(v => parseFloat(v.trim())).filter(n => !isNaN(n)).sort((a, b) => a - b);
+      const parsed = document.getElementById('fiboLevelsInput').value.split(',').map(v => parseFloat(v.trim())).filter(n => !isNaN(n)).sort((a, b) => a - b);
       if (parsed.length < 2) { alert('กรุณาใส่อย่างน้อย 2 ระดับ เช่น 0, 0.5, 0.618, 1'); return; }
-      fiboLevels = parsed;
-      fiboShowPrice = document.getElementById('fiboShowPriceCheck').checked;
+      fiboLevels = parsed; fiboShowPrice = document.getElementById('fiboShowPriceCheck').checked;
       localStorage.setItem('custom_fibo_levels', JSON.stringify(fiboLevels));
       localStorage.setItem('fibo_show_price', String(fiboShowPrice));
       closeModal('fiboModal');
-      drawnIds.forEach(id => {
-        const ov = chart.getOverlayById(id);
-        if (ov && ov.name === 'customFibo') chart.overrideOverlay({ id, lock: ov.lock });
-      });
+      drawnIds.forEach(id => { const ov = chart.getOverlayById(id); if (ov && ov.name === 'customFibo') chart.overrideOverlay({ id, lock: ov.lock }); });
     }
 
     const chart = klinecharts.init('chart', {
@@ -972,11 +881,7 @@
         { key: 'k', title: '%K: ', type: 'line', styles: () => ({ color: '#2f80ed', size: 1.5 }) },
         { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) }
       ],
-      draw: ({ ctx, bounding, yAxis }) => {
-        drawDashedLevels(ctx, bounding, yAxis, [80, 20]);
-        updateAxisMask('stoAxisMask', 'stoLbl80', 'stoLbl20', bounding, yAxis, 80, 20);
-        return false;
-      },
+      draw: ({ ctx, bounding, yAxis }) => { drawDashedLevels(ctx, bounding, yAxis, [80, 20]); updateAxisMask('stoAxisMask', 'stoLbl80', 'stoLbl20', bounding, yAxis, 80, 20); return false; },
       calc: (dataList, indicator) => {
         const [kLen, kSmooth, dSmooth] = indicator.calcParams;
         const rawK = dataList.map((d, i) => {
@@ -987,14 +892,12 @@
         });
         const sma = (arr, p) => arr.map((_, i) => {
           if (i < p - 1) return null;
-          let s = 0, c = 0;
-          for (let j = i - p + 1; j <= i; j++) if (arr[j] !== null) { s += arr[j]; c++; }
+          let s = 0, c = 0; for (let j = i - p + 1; j <= i; j++) if (arr[j] !== null) { s += arr[j]; c++; }
           return c === p ? s / p : null;
         });
         const sk = sma(rawK, kSmooth), sd = sma(sk, dSmooth);
         const res = dataList.map((_, i) => ({ k: sk[i] ?? undefined, d: sd[i] ?? undefined }));
-        latestStoData = res;
-        return res;
+        latestStoData = res; return res;
       }
     });
 
@@ -1002,75 +905,54 @@
       name: 'RSI', shortName: 'RSI', calcParams: [14], minValue: 0, maxValue: 100, precision: 0,
       createTooltipDataSource: ({ indicator }) => ({ name: indicator.shortName, values: [] }),
       figures: [{ key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) }],
-      draw: ({ ctx, bounding, yAxis }) => {
-        drawDashedLevels(ctx, bounding, yAxis, [70, 30]);
-        updateAxisMask('rsiAxisMask', 'rsiLbl70', 'rsiLbl30', bounding, yAxis, 70, 30);
-        return false;
-      },
+      draw: ({ ctx, bounding, yAxis }) => { drawDashedLevels(ctx, bounding, yAxis, [70, 30]); updateAxisMask('rsiAxisMask', 'rsiLbl70', 'rsiLbl30', bounding, yAxis, 70, 30); return false; },
       calc: (dataList, indicator) => {
-        const period = indicator.calcParams[0] || 14;
-        const result = []; let sumGain = 0, sumLoss = 0;
+        const period = indicator.calcParams[0] || 14, result = []; let sumGain = 0, sumLoss = 0;
         for (let i = 0; i < dataList.length; i++) {
           if (i === 0) { result.push({}); continue; }
-          const diff = dataList[i].close - dataList[i - 1].close;
-          const gain = diff > 0 ? diff : 0, loss = diff < 0 ? -diff : 0;
+          const diff = dataList[i].close - dataList[i - 1].close, gain = diff > 0 ? diff : 0, loss = diff < 0 ? -diff : 0;
           if (i <= period) {
             sumGain += gain; sumLoss += loss;
-            if (i === period) {
-              const avgG = sumGain / period, avgL = sumLoss / period;
-              result.push({ rsi: 100 - (100 / (1 + (avgL === 0 ? 100 : avgG / avgL))) });
-            } else result.push({});
+            if (i === period) { const avgG = sumGain / period, avgL = sumLoss / period; result.push({ rsi: 100 - (100 / (1 + (avgL === 0 ? 100 : avgG / avgL))) }); }
+            else result.push({});
           } else {
-            sumGain = ((sumGain * (period - 1)) + gain) / period;
-            sumLoss = ((sumLoss * (period - 1)) + loss) / period;
+            sumGain = ((sumGain * (period - 1)) + gain) / period; sumLoss = ((sumLoss * (period - 1)) + loss) / period;
             result.push({ rsi: 100 - (100 / (1 + (sumLoss === 0 ? 100 : sumGain / sumLoss))) });
           }
         }
-        latestRsiData = result;
-        return result;
+        latestRsiData = result; return result;
       }
     });
 
     chart.subscribeAction('onCrosshairChange', (data) => {
       if (!isCrosshairEnabled) return;
-      if (!data || !data.paneId || data.dataIndex === undefined || !data.kLineData || data.x === undefined || data.y === undefined) {
-        chBox.style.display = 'none'; return;
-      }
+      if (!data || !data.paneId || data.dataIndex === undefined || !data.kLineData || data.x === undefined || data.y === undefined) { chBox.style.display = 'none'; return; }
       const idx = data.dataIndex, sto = latestStoData[idx], rsi = latestRsiData[idx];
       document.getElementById('chStoK').textContent = (sto && sto.k !== undefined) ? sto.k.toFixed(2) : '--';
       document.getElementById('chStoD').textContent = (sto && sto.d !== undefined) ? sto.d.toFixed(2) : '--';
       document.getElementById('chRsi').textContent = (rsi && rsi.rsi !== undefined) ? rsi.rsi.toFixed(2) : '--';
       chBox.style.display = 'block';
-      const wrap = document.getElementById('page-chart'), wrapW = wrap.clientWidth;
-      const boxW = chBox.offsetWidth || 160, boxH = chBox.offsetHeight || 68;
-      let left = data.x - boxW - 14;
-      if (left < 8) left = data.x + 14;
-      if (left + boxW > wrapW - 72) left = wrapW - boxW - 78;
-      let top = data.y - boxH - 12;
-      if (top < 52) top = data.y + 16;
+      const wrap = document.getElementById('page-chart'), wrapW = wrap.clientWidth, boxW = chBox.offsetWidth || 160, boxH = chBox.offsetHeight || 68;
+      let left = data.x - boxW - 14; if (left < 8) left = data.x + 14; if (left + boxW > wrapW - 72) left = wrapW - boxW - 78;
+      let top = data.y - boxH - 12; if (top < 52) top = data.y + 16;
       chBox.style.left = left + 'px'; chBox.style.top = top + 'px';
     });
 
-    let gapTop = 0.2, gapBottom = 0.1;
-    let isDraggingY = false, dragStartY = 0, startGapTop = 0.2, startGapBottom = 0.1, lastTapTime = 0;
+    let gapTop = 0.2, gapBottom = 0.1, isDraggingY = false, dragStartY = 0, startGapTop = 0.2, startGapBottom = 0.1, lastTapTime = 0;
     function applyGap() { chart.setPaneOptions({ id: 'candle_pane', gap: { top: gapTop, bottom: gapBottom } }); }
     function resetYAxisScale() { gapTop = 0.2; gapBottom = 0.1; applyGap(); }
 
     const dragZone = document.getElementById('yAxisDragZone');
     dragZone.addEventListener('touchstart', (e) => {
-      if (isChartLocked()) return;
-      hideCrosshairBox();
-      if (e.touches.length !== 1) return;
-      const now = Date.now();
-      if (now - lastTapTime < 300) { resetYAxisScale(); lastTapTime = 0; e.preventDefault(); return; }
-      lastTapTime = now; isDraggingY = true; dragStartY = e.touches[0].clientY;
-      startGapTop = gapTop; startGapBottom = gapBottom; dragZone.classList.add('dragging'); e.preventDefault();
+      if (isChartLocked()) return; hideCrosshairBox(); if (e.touches.length !== 1) return;
+      const now = Date.now(); if (now - lastTapTime < 300) { resetYAxisScale(); lastTapTime = 0; e.preventDefault(); return; }
+      lastTapTime = now; isDraggingY = true; dragStartY = e.touches[0].clientY; startGapTop = gapTop; startGapBottom = gapBottom;
+      dragZone.classList.add('dragging'); e.preventDefault();
     }, { passive: false });
     dragZone.addEventListener('touchmove', (e) => {
       if (!isDraggingY || isChartLocked() || e.touches.length !== 1) return;
       const deltaGap = (e.touches[0].clientY - dragStartY) * 0.004;
-      gapTop = Math.min(0.495, Math.max(-0.35, startGapTop + deltaGap));
-      gapBottom = Math.min(0.495, Math.max(-0.35, startGapBottom + deltaGap));
+      gapTop = Math.min(0.495, Math.max(-0.35, startGapTop + deltaGap)); gapBottom = Math.min(0.495, Math.max(-0.35, startGapBottom + deltaGap));
       applyGap(); e.preventDefault();
     }, { passive: false });
     dragZone.addEventListener('touchend', () => { isDraggingY = false; dragZone.classList.remove('dragging'); });
@@ -1082,10 +964,8 @@
 
     chartEl.addEventListener('touchstart', (e) => {
       if (isDrawingActive || e.touches.length !== 1) { clearTimeout(longPressTimer); return; }
-      const t = e.touches[0];
-      touchStartX = t.clientX; touchStartY = t.clientY; touchStartTime = Date.now();
-      touchMoved = false; longPressTriggered = false;
-      if (isModalOpen) return;
+      const t = e.touches[0]; touchStartX = t.clientX; touchStartY = t.clientY; touchStartTime = Date.now();
+      touchMoved = false; longPressTriggered = false; if (isModalOpen) return;
       clearTimeout(longPressTimer);
       longPressTimer = setTimeout(() => {
         if (!touchMoved && !isDrawingActive && !isModalOpen) {
@@ -1097,24 +977,15 @@
     }, { passive: true });
     chartEl.addEventListener('touchmove', (e) => {
       if (isDrawingActive || isChartLocked() || e.touches.length !== 1) { clearTimeout(longPressTimer); return; }
-      const t = e.touches[0];
-      if (Math.abs(t.clientX - touchStartX) > 8 || Math.abs(t.clientY - touchStartY) > 8) {
-        touchMoved = true; if (!longPressTriggered) clearTimeout(longPressTimer);
-      }
+      const t = e.touches[0]; if (Math.abs(t.clientX - touchStartX) > 8 || Math.abs(t.clientY - touchStartY) > 8) { touchMoved = true; if (!longPressTriggered) clearTimeout(longPressTimer); }
       if (!isPanningY || isDraggingY) return;
-      const deltaY = t.clientY - panStartY;
-      if (Math.abs(deltaY) < 8) return;
-      const shift = deltaY * 0.002;
-      gapTop = Math.min(0.85, Math.max(-0.45, panStartTop + shift));
-      gapBottom = Math.min(0.85, Math.max(-0.45, panStartBottom - shift));
-      applyGap();
+      const deltaY = t.clientY - panStartY; if (Math.abs(deltaY) < 8) return;
+      const shift = deltaY * 0.002; gapTop = Math.min(0.85, Math.max(-0.45, panStartTop + shift)); gapBottom = Math.min(0.85, Math.max(-0.45, panStartBottom - shift)); applyGap();
     }, { passive: true });
     chartEl.addEventListener('touchend', () => {
-      clearTimeout(longPressTimer); isPanningY = false;
-      if (isDrawingActive) return;
-      const elapsed = Date.now() - touchStartTime;
+      clearTimeout(longPressTimer); isPanningY = false; if (isDrawingActive) return;
       if (longPressTriggered || isCrosshairEnabled) { setCrosshairVisible(false); return; }
-      if (!touchMoved && elapsed < 350 && !isModalOpen && !isManualLocked) openRadialMenu();
+      if (!touchMoved && (Date.now() - touchStartTime) < 350 && !isModalOpen && !isManualLocked) openRadialMenu();
     });
     chartEl.addEventListener('touchcancel', () => { clearTimeout(longPressTimer); isPanningY = false; setCrosshairVisible(false); });
     chartEl.addEventListener('mouseleave', () => setCrosshairVisible(false));
@@ -1123,8 +994,7 @@
     activeSubInds.set('RSI', chart.createIndicator({ name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false, { height: 95, minHeight: 45, dragEnabled: true }));
 
     function updateCandleCountdown() {
-      const el = document.getElementById('candleTimer');
-      if (!el) return;
+      const el = document.getElementById('candleTimer'); if (!el) return;
       const totalSec = Math.floor((tfToMs(currentTF) - (Date.now() % tfToMs(currentTF))) / 1000);
       const hrs = Math.floor(totalSec / 3600), mins = Math.floor((totalSec % 3600) / 60), secs = totalSec % 60;
       const pad = (n) => String(n).padStart(2, '0');
@@ -1143,10 +1013,7 @@
       if (tab === 'chart') setTimeout(() => chart.resize(), 50);
     }
 
-    function updateMagnetUI() {
-      const btn = document.getElementById('magnetBtn');
-      if (btn) btn.classList.toggle('active', magnetMode === 'strong_magnet');
-    }
+    function updateMagnetUI() { const btn = document.getElementById('magnetBtn'); if (btn) btn.classList.toggle('active', magnetMode === 'strong_magnet'); }
     function toggleMagnet() {
       magnetMode = magnetMode === 'strong_magnet' ? 'normal' : 'strong_magnet';
       localStorage.setItem('magnet_mode', magnetMode); updateMagnetUI();
@@ -1177,77 +1044,56 @@
     function undoLastDrawing() { if (drawnIds.length) chart.removeOverlay({ id: drawnIds.pop() }); finishActiveDraw(); }
     function clearAllDrawings() { drawnIds.forEach(id => chart.removeOverlay({ id })); drawnIds = []; finishActiveDraw(); closeModal('drawModal'); }
 
-    // ---------- Popup ตั้งค่า STO / RSI Alert แยกแต่ละ TF ----------
-    function renderIndAlertSummary() {
-      const box = document.getElementById('indAlertSummary');
+    // ---------- แสดง Checkbox + ช่องใส่ข้อความต่อท้ายของแต่ละ TF ทันทีเมื่อติ๊กเปิด ----------
+    function renderIndAlerts() {
+      const box = document.getElementById('indAlertList');
       if (!box) return;
-      const active = ALL_TFS.filter(t => indAlertsConfig[t.key] && (indAlertsConfig[t.key].sto || indAlertsConfig[t.key].rsi));
-      if (active.length === 0) {
-        box.innerHTML = '<span style="font-size:12px; color:#6c7380;">ยังไม่ได้เปิดแจ้งเตือน TF ใดๆ</span>';
-        return;
-      }
-      box.innerHTML = active.map(t => {
-        const c = indAlertsConfig[t.key];
-        const parts = [];
-        if (c.sto) parts.push('STO');
-        if (c.rsi) parts.push('RSI');
-        return `<span class="tf-chip">${t.label}: ${parts.join('/')}</span>`;
+      box.innerHTML = ALL_TFS.map(t => {
+        const c = indAlertsConfig[t.key] || { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
+        return `
+          <div class="tf-alert-card">
+            <div class="tf-alert-head">${t.label}</div>
+            <div class="ind-inline-row">
+              <label class="ind-inline-lbl">
+                <input type="checkbox" ${c.sto ? 'checked' : ''} onchange="toggleIndAlert('${t.key}', 'sto', this.checked)" />
+                <span>STO</span>
+              </label>
+              ${c.sto ? `
+                <div class="ind-inline-inputs">
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_ob || '')}" oninput="setIndMsg('${t.key}', 'sto_ob', this.value)" placeholder="ข้อความ ≥80" />
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_os || '')}" oninput="setIndMsg('${t.key}', 'sto_os', this.value)" placeholder="ข้อความ ≤20" />
+                </div>
+              ` : '<span style="font-size:11px; color:#5a6270;">ปิด</span>'}
+            </div>
+            <div class="ind-inline-row">
+              <label class="ind-inline-lbl">
+                <input type="checkbox" ${c.rsi ? 'checked' : ''} onchange="toggleIndAlert('${t.key}', 'rsi', this.checked)" />
+                <span>RSI</span>
+              </label>
+              ${c.rsi ? `
+                <div class="ind-inline-inputs">
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_ob || '')}" oninput="setIndMsg('${t.key}', 'rsi_ob', this.value)" placeholder="ข้อความ ≥70" />
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_os || '')}" oninput="setIndMsg('${t.key}', 'rsi_os', this.value)" placeholder="ข้อความ ≤30" />
+                </div>
+              ` : '<span style="font-size:11px; color:#5a6270;">ปิด</span>'}
+            </div>
+          </div>
+        `;
       }).join('');
     }
 
-    function openIndAlertModal() {
-      renderIndTfTabs();
-      loadModalTfFields(selectedIndModalTF);
-      openModal('indAlertModal');
-    }
-
-    function renderIndTfTabs() {
-      const container = document.getElementById('indTfTabs');
-      if (!container) return;
-      container.innerHTML = ALL_TFS.map(t => {
-        const c = indAlertsConfig[t.key] || {};
-        const hasOn = c.sto || c.rsi;
-        return `<button class="tf-tab-btn ${hasOn ? 'has-on' : ''} ${selectedIndModalTF === t.key ? 'active' : ''}" onclick="selectModalTf('${t.key}')">${t.label}</button>`;
-      }).join('');
-    }
-
-    function selectModalTf(tfKey) {
-      saveCurrentModalTfToMemory();
-      selectedIndModalTF = tfKey;
-      renderIndTfTabs();
-      loadModalTfFields(tfKey);
-    }
-
-    function loadModalTfFields(tfKey) {
-      const tfObj = ALL_TFS.find(t => t.key === tfKey) || { label: tfKey };
-      document.getElementById('indModalTfTitle').textContent = `2. ตั้งค่าของ TF: ${tfObj.label}`;
-      const c = indAlertsConfig[tfKey] || { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
-      document.getElementById('modalStoEnable').checked = !!c.sto;
-      document.getElementById('modalRsiEnable').checked = !!c.rsi;
-      document.getElementById('modalMsgStoOb').value = c.sto_ob || '';
-      document.getElementById('modalMsgStoOs').value = c.sto_os || '';
-      document.getElementById('modalMsgRsiOb').value = c.rsi_ob || '';
-      document.getElementById('modalMsgRsiOs').value = c.rsi_os || '';
-    }
-
-    function saveCurrentModalTfToMemory() {
-      indAlertsConfig[selectedIndModalTF] = {
-        sto: document.getElementById('modalStoEnable').checked,
-        rsi: document.getElementById('modalRsiEnable').checked,
-        sto_ob: (document.getElementById('modalMsgStoOb').value || '').trim(),
-        sto_os: (document.getElementById('modalMsgStoOs').value || '').trim(),
-        rsi_ob: (document.getElementById('modalMsgRsiOb').value || '').trim(),
-        rsi_os: (document.getElementById('modalMsgRsiOs').value || '').trim()
-      };
-      renderIndTfTabs();
-    }
-
-    async function saveAndCloseIndAlertModal() {
-      saveCurrentModalTfToMemory();
+    function toggleIndAlert(tfKey, indType, enabled) {
+      if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
+      indAlertsConfig[tfKey][indType] = enabled;
       localStorage.setItem('ind_alerts_config_v2', JSON.stringify(indAlertsConfig));
-      renderIndAlertSummary();
-      closeModal('indAlertModal');
-      await syncIndAlertsToRender();
+      renderIndAlerts();
+      syncIndAlertsToRender();
+    }
+
+    function setIndMsg(tfKey, field, val) {
+      if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
+      indAlertsConfig[tfKey][field] = val.trim();
+      localStorage.setItem('ind_alerts_config_v2', JSON.stringify(indAlertsConfig));
     }
 
     async function syncIndAlertsToRender() {
@@ -1261,10 +1107,10 @@
         });
         if (r.ok && el) {
           el.style.color = '#00c805';
-          el.textContent = '✅ ซิงก์ STO/RSI Alert ราย TF ขึ้น Render แล้ว';
+          el.textContent = '✅ บันทึกและซิงก์ STO/RSI Alert ขึ้น Render แล้ว';
         } else if (el) {
           el.style.color = '#ff3b30';
-          el.textContent = '❌ ซิงก์ไม่สำเร็จ (เช็กว่า Push app.py ขึ้น Render แล้ว)';
+          el.textContent = '❌ ซิงก์ไม่สำเร็จ';
         }
       } catch (e) {
         if (el) {
@@ -1275,28 +1121,20 @@
     }
 
     // ---------- Price Alerts ----------
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
-    }
+    function escapeHtml(str) { return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s])); }
     function playAlertSound() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         const o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = 'sine'; o.frequency.setValueAtTime(880, ctx.currentTime);
-        g.gain.setValueAtTime(0.3, ctx.currentTime);
-        o.connect(g); g.connect(ctx.destination);
-        o.start(); o.stop(ctx.currentTime + 0.5);
+        o.type = 'sine'; o.frequency.setValueAtTime(880, ctx.currentTime); g.gain.setValueAtTime(0.3, ctx.currentTime);
+        o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.5);
       } catch(e){}
     }
-
     function drawAlertLine(a) {
       if (!a || !a.id) return;
       if (a.triggered) { chart.removeOverlay({ id: a.id }); return; }
       const existing = chart.getOverlayById(a.id);
-      if (existing) {
-        chart.overrideOverlay({ id: a.id, points: [{ value: a.price }], styles: { line: { color: '#fbbf24', style: 'dashed', size: 1.5 } } });
-        return;
-      }
+      if (existing) { chart.overrideOverlay({ id: a.id, points: [{ value: a.price }], styles: { line: { color: '#fbbf24', style: 'dashed', size: 1.5 } } }); return; }
       chart.createOverlay({ name: 'priceLine', id: a.id, lock: true, points: [{ value: a.price }], styles: { line: { color: '#fbbf24', style: 'dashed', size: 1.5 } } });
     }
     function syncAlertLinesOnChart() { alerts.forEach(a => drawAlertLine(a)); }
@@ -1322,21 +1160,18 @@
       const id = 'alert_' + Date.now();
       const newAlert = { id, cond: 'cross', price: priceVal, message: customMsg, triggered: false };
       alerts.push(newAlert);
-      document.getElementById('alertPrice').value = '';
-      document.getElementById('alertMessage').value = '';
+      document.getElementById('alertPrice').value = ''; document.getElementById('alertMessage').value = '';
       saveAlerts(); drawAlertLine(newAlert);
     }
     function openEditAlert(id) {
-      const a = alerts.find(item => item.id === id);
-      if (!a) return;
+      const a = alerts.find(item => item.id === id); if (!a) return;
       editingAlertId = id;
       document.getElementById('editAlertPrice').value = a.price;
       document.getElementById('editAlertMessage').value = a.message || '';
       openModal('editAlertModal');
     }
     function saveEditedAlert() {
-      const a = alerts.find(item => item.id === editingAlertId);
-      if (!a) { closeModal('editAlertModal'); return; }
+      const a = alerts.find(item => item.id === editingAlertId); if (!a) { closeModal('editAlertModal'); return; }
       const newPrice = parseFloat(document.getElementById('editAlertPrice').value);
       if (isNaN(newPrice) || newPrice <= 0) { alert('กรุณาใส่ราคาที่ถูกต้อง'); return; }
       a.price = newPrice; a.message = (document.getElementById('editAlertMessage').value || '').trim(); a.triggered = false;
@@ -1383,11 +1218,8 @@
       document.getElementById('subIndGrid').innerHTML = SUB_INDICATORS.map(n => `<div class="tile ${activeSubInds.has(n)?'active':''}" onclick="toggleSubInd('${n}')"><span>${n}</span><button class="gear" onclick="event.stopPropagation();editInd('${n}',false)">⚙</button></div>`).join('');
     }
     function editInd(name, isMain) {
-      const cur = getIndParams(name) || [14];
-      const inp = prompt(`ตั้งค่า ${name}:`, cur.join(', '));
-      if (!inp) return;
-      const arr = inp.split(',').map(v => parseFloat(v.trim())).filter(x => !isNaN(x) && x > 0);
-      if (!arr.length) return;
+      const cur = getIndParams(name) || [14]; const inp = prompt(`ตั้งค่า ${name}:`, cur.join(', ')); if (!inp) return;
+      const arr = inp.split(',').map(v => parseFloat(v.trim())).filter(x => !isNaN(x) && x > 0); if (!arr.length) return;
       savedParams[name] = arr; localStorage.setItem('ind_params', JSON.stringify(savedParams));
       if (isMain && activeMainInds.has(name)) chart.overrideIndicator({ name, calcParams: arr }, 'candle_pane');
       else if (!isMain && activeSubInds.has(name)) chart.overrideIndicator({ name, calcParams: arr }, activeSubInds.get(name));
@@ -1411,8 +1243,7 @@
     function clearAllIndicators() {
       activeMainInds.forEach(n => chart.removeIndicator('candle_pane', n)); activeMainInds.clear();
       activeSubInds.forEach((id, n) => chart.removeIndicator(id, n)); activeSubInds.clear();
-      document.getElementById('stoAxisMask').style.display = 'none';
-      document.getElementById('rsiAxisMask').style.display = 'none';
+      document.getElementById('stoAxisMask').style.display = 'none'; document.getElementById('rsiAxisMask').style.display = 'none';
       renderIndMenus(); closeModal('indModal');
     }
 
@@ -1444,13 +1275,9 @@
       try {
         const r = await fetch(`${getRenderUrl()}/price`, { cache: 'no-store' });
         const d = await r.json();
-        if (d.bid === null || d.bid === undefined) {
-          setStatus(`Exness: ${d.ws_status && d.ws_status.state ? d.ws_status.state : 'waiting'}`, 'error'); return;
-        }
+        if (d.bid === null || d.bid === undefined) { setStatus(`Exness: ${d.ws_status && d.ws_status.state ? d.ws_status.state : 'waiting'}`, 'error'); return; }
         const bid = parseFloat(d.bid), ask = d.ask !== null && d.ask !== undefined ? parseFloat(d.ask) : bid;
-        const pe = document.getElementById('livePrice');
-        const prev = lastBidPrice !== null ? lastBidPrice : (parseFloat(pe.textContent) || bid);
-        const up = bid >= prev;
+        const pe = document.getElementById('livePrice'), prev = lastBidPrice !== null ? lastBidPrice : (parseFloat(pe.textContent) || bid), up = bid >= prev;
         pe.textContent = bid.toFixed(2); pe.style.color = up ? '#00c805' : '#ff3b30';
         const qb = document.getElementById('quoteBid'), qa = document.getElementById('quoteAsk');
         qb.textContent = bid.toFixed(2); qb.className = 'q-big ' + (up ? 'up' : 'down');
@@ -1472,7 +1299,7 @@
 
     updateMagnetUI(); syncChartLock(); renderIndMenus();
     document.getElementById('renderUrl').value = getRenderUrl();
-    renderAlerts(); renderIndAlertSummary(); syncIndAlertsToRender(); loadHistory(currentTF);
+    renderAlerts(); renderIndAlerts(); syncIndAlertsToRender(); loadHistory(currentTF);
   </script>
 </body>
 </html>
