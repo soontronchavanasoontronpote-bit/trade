@@ -323,6 +323,7 @@
       border-radius: 6px; margin-bottom: 6px; font-size: 13px;
     }
     .alert-item.triggered { border-color: #ff3b30; opacity: 0.7; }
+    .alert-msg { font-size: 11px; color: #fbbf24; margin-top: 3px; }
 
     /* MT5 Checkbox Row */
     .check-row {
@@ -510,6 +511,9 @@
         </select>
         <input type="number" step="0.01" class="mt5-input" id="alertPrice" placeholder="เช่น 3620.00" />
         <button class="mt5-btn" onclick="addAlert()">เพิ่ม</button>
+      </div>
+      <div class="input-row" style="margin-bottom:0;">
+        <input type="text" class="mt5-input" id="alertMessage" placeholder="ข้อความแจ้งเตือนเอง (เว้นว่างได้)" />
       </div>
     </div>
 
@@ -762,7 +766,6 @@
       if (!isDrawingActive) syncChartLock();
     }
 
-    // ฟังก์ชันอัปเดตตำแหน่งกล่องบังตัวเลข 100/60/20 และวาง 80/20 กับ 70/30 ให้ตรงเส้นประ
     function updateAxisMask(maskId, topLblId, botLblId, bounding, yAxis, topVal, botVal) {
       const mask = document.getElementById(maskId);
       const wrap = document.getElementById('page-chart');
@@ -919,7 +922,7 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
-    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 สุดกรอบ + ปิดทับแกนขวาเป็น 80 / 20
+    // 1) Stochastic (9, 3, 3)
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
       minValue: 0, maxValue: 100,
@@ -958,7 +961,7 @@
       }
     });
 
-    // 2) RSI (14): เส้นประ 70/30 สุดกรอบ + ปิดทับแกนขวาเป็น 70 / 30
+    // 2) RSI (14)
     klinecharts.registerIndicator({
       name: 'RSI', shortName: 'RSI', calcParams: [14],
       minValue: 0, maxValue: 100,
@@ -1085,9 +1088,7 @@
     });
     window.addEventListener('mouseup', () => { if (isDraggingY) { isDraggingY = false; dragZone.classList.remove('dragging'); } });
 
-    // ระบบสัมผัสบนกราฟสไตล์ MT5:
-    // - จิ้ม 1 ครั้ง (Tap) = เปิดวงล้อเมนูลัด
-    // - กดค้าง ~400ms (Long Press) = เปิด Crosshair และล็อกกราฟ
+    // ระบบสัมผัสบนกราฟสไตล์ MT5
     let longPressTimer = null;
     let touchStartX = 0, touchStartY = 0;
     let touchStartTime = 0;
@@ -1186,7 +1187,6 @@
       setCrosshairVisible(false);
     });
 
-    // เปิดใช้งาน STO และ RSI
     activeSubInds.set('STO', chart.createIndicator(
       { name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false,
       { height: 95, minHeight: 45, dragEnabled: true }
@@ -1236,7 +1236,7 @@
       syncChartLock();
     }
 
-    // วาดเส้นสไตล์ MT5 พร้อมแถบช่วยบอกขั้นตอน + ล็อกกราฟสนิท + เปิด Magnet อัตโนมัติ
+    // วาดเส้นสไตล์ MT5 + เปิด Magnet อัตโนมัติ
     function showDrawBanner(text) {
       document.getElementById('drawBannerText').textContent = text;
       document.getElementById('drawBanner').classList.add('show');
@@ -1263,7 +1263,6 @@
 
     function startDraw(name, label) {
       hideCrosshairBox();
-      // เปิด Magnet ให้อัตโนมัติทุกครั้งที่เลือกใช้เครื่องมือวาดเส้น
       magnetMode = 'strong_magnet';
       localStorage.setItem('magnet_mode', magnetMode);
       updateMagnetUI();
@@ -1310,7 +1309,10 @@
       closeModal('drawModal');
     }
 
-    // Alerts & Render Sync
+    // Alerts & Render Sync (รองรับ Custom Message)
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+    }
     function playAlertSound() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1339,10 +1341,12 @@
     function addAlert() {
       const cond = document.getElementById('alertCond').value;
       const priceVal = parseFloat(document.getElementById('alertPrice').value);
+      const customMsg = (document.getElementById('alertMessage').value || '').trim();
       if (isNaN(priceVal) || priceVal <= 0) return;
       const id = 'alert_' + Date.now();
-      alerts.push({ id, cond, price: priceVal, triggered: false });
+      alerts.push({ id, cond, price: priceVal, message: customMsg, triggered: false });
       document.getElementById('alertPrice').value = '';
+      document.getElementById('alertMessage').value = '';
       saveAlerts();
       chart.createOverlay({ name: 'priceLine', id, points: [{ value: priceVal }], styles: { line: { color: '#00c805', style: 'dashed' } } });
     }
@@ -1356,7 +1360,10 @@
         ? '<div style="font-size:12px; color:#6c7380; text-align:center; padding:8px;">ยังไม่มีการตั้งเตือน</div>'
         : alerts.map(a => `
           <div class="alert-item ${a.triggered ? 'triggered' : ''}">
-            <span>${a.cond === 'above' ? '🟢 ≥' : '🔴 ≤'} <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</span>
+            <div>
+              <div>${a.cond === 'above' ? '🟢 ≥' : '🔴 ≤'} <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</div>
+              ${a.message ? `<div class="alert-msg">💬 ${escapeHtml(a.message)}</div>` : ''}
+            </div>
             <button class="gear" style="color:#ff3b30;" onclick="removeAlert('${a.id}')">✕</button>
           </div>`).join('');
     }
@@ -1367,7 +1374,10 @@
         if ((a.cond === 'above' && p >= a.price) || (a.cond === 'below' && p <= a.price)) {
           a.triggered = true; ch = true; playAlertSound();
           if (navigator.vibrate) navigator.vibrate([300,150,300]);
-          alert(`🔔 XAUUSD (Exness) Alert!\nราคา${a.cond==='above'?'ทะลุขึ้น ≥ ':'หลุดลง ≤ '}${a.price.toFixed(2)}`);
+          const txt = a.message && a.message.trim()
+            ? a.message.trim()
+            : `🔔 XAUUSD (Exness) Alert!\nราคา${a.cond==='above'?'ทะลุขึ้น ≥ ':'หลุดลง ≤ '}${a.price.toFixed(2)}`;
+          alert(txt);
         }
       });
       if (ch) {
@@ -1450,7 +1460,6 @@
       document.getElementById('ohlcText').textContent = `O:${b.open.toFixed(2)} H:${b.high.toFixed(2)} L:${b.low.toFixed(2)} C:${b.close.toFixed(2)}`;
     }
 
-    // ดึงข้อมูลกราฟจาก Render (Exness)
     async function loadHistory(tf) {
       setStatus('Loading Exness...');
       const base = getRenderUrl();
@@ -1473,7 +1482,6 @@
       }
     }
 
-    // ดึงราคาสด (bid/ask) จาก Render /price ทุก 1 วินาที
     async function fetchLivePrice() {
       const base = getRenderUrl();
       try {
