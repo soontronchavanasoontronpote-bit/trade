@@ -22,7 +22,7 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 EMPTY_BODY_HASH = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
-MAX_CANDLES = 1000  # เก็บและดึงสูงสุด 1,000 แท่งต่อ Timeframe (ลื่นและไม่หนักเครื่อง)
+MAX_CANDLES = 1000
 
 latest_tick = {"bid": None, "ask": None, "timestamp": 0, "price": None}
 ws_status = {
@@ -154,7 +154,6 @@ def discover_access_point() -> str:
     return ""
 
 def fetch_exness_history(tf: str, count: int = MAX_CANDLES) -> list:
-    """ดึงแท่งเทียนย้อนหลังจาก Exness API พร้อม fallback หากเกินลิมิตบัญชี"""
     ap_url = discover_access_point()
     if not ap_url:
         return []
@@ -200,15 +199,20 @@ def fetch_exness_history(tf: str, count: int = MAX_CANDLES) -> list:
 
 def send_telegram(msg: str):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        print(
+            f"[TELEGRAM SKIP] token_set={bool(TELEGRAM_BOT_TOKEN)} chat_id_set={bool(TELEGRAM_CHAT_ID)}",
+            flush=True,
+        )
         return
     try:
-        requests.post(
+        r = requests.post(
             f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
             json={"chat_id": TELEGRAM_CHAT_ID, "text": msg},
             timeout=10,
         )
+        print(f"[TELEGRAM] status={r.status_code} resp={r.text[:200]}", flush=True)
     except Exception as e:
-        print("Telegram error:", e, flush=True)
+        print(f"[TELEGRAM ERROR] {e}", flush=True)
 
 def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
     latest_tick["bid"] = bid
@@ -238,7 +242,8 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
         if (cond == "above" and bid >= target) or (cond == "below" and bid <= target):
             a["triggered"] = True
             txt = f"XAUUSD (Exness) Alert!\nราคา{'ทะลุขึ้น >=' if cond == 'above' else 'หลุดลง <='} {target:.2f}\nราคาล่าสุด (Bid): {bid:.2f}"
-            send_telegram(txt)
+            print(f"[ALERT HIT] {cond} {target:.2f} (bid={bid:.2f})", flush=True)
+            threading.Thread(target=send_telegram, args=(txt,), daemon=True).start()
 
 def exness_ws_loop():
     backoff = 30
@@ -323,6 +328,10 @@ def exness_ws_loop():
         ws_status["last_error"] = f"{ws_status.get('last_error', '')} | retry in {wait_sec}s"
         time.sleep(wait_sec)
 
+print(
+    f"[STARTUP] telegram_token_set={bool(TELEGRAM_BOT_TOKEN)} telegram_chat_id_set={bool(TELEGRAM_CHAT_ID)}",
+    flush=True,
+)
 threading.Thread(target=exness_ws_loop, daemon=True).start()
 
 @app.route("/")
@@ -332,6 +341,15 @@ def health():
 @app.route("/price")
 def get_price():
     return jsonify({**latest_tick, "ws_status": ws_status})
+
+@app.route("/test-telegram")
+def test_telegram():
+    send_telegram("Test from Render server!")
+    return jsonify({
+        "ok": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
+        "token_set": bool(TELEGRAM_BOT_TOKEN),
+        "chat_id_set": bool(TELEGRAM_CHAT_ID),
+    })
 
 @app.route("/candles")
 def get_candles():
@@ -354,6 +372,8 @@ def manage_alerts():
         data = request.get_json(silent=True)
         if isinstance(data, list):
             alerts_list = data
+            active_cnt = sum(1 for a in alerts_list if not a.get("triggered"))
+            print(f"[ALERTS SYNC] total={len(alerts_list)} active={active_cnt}", flush=True)
         return jsonify({"ok": True, "count": len(alerts_list)})
     return jsonify(alerts_list)
 
