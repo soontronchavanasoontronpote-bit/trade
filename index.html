@@ -1036,7 +1036,7 @@
       chBox.style.top = top + 'px';
     });
 
-    // Y-Axis Drag & Free Movement (-0.35 ถึง 0.48)
+    // Y-Axis Drag & Free Movement (ปลดล็อกให้หดกราฟได้สุดถึง 0.495 / ขยายได้ถึง -0.35)
     let gapTop = 0.2, gapBottom = 0.1;
     let isDraggingY = false, dragStartY = 0, startGapTop = 0.2, startGapBottom = 0.1, lastTapTime = 0;
 
@@ -1063,8 +1063,8 @@
     dragZone.addEventListener('touchmove', (e) => {
       if (!isDraggingY || isChartLocked() || e.touches.length !== 1) return;
       const deltaGap = (e.touches[0].clientY - dragStartY) * 0.004;
-      gapTop = Math.min(0.48, Math.max(-0.35, startGapTop + deltaGap));
-      gapBottom = Math.min(0.48, Math.max(-0.35, startGapBottom + deltaGap));
+      gapTop = Math.min(0.495, Math.max(-0.35, startGapTop + deltaGap));
+      gapBottom = Math.min(0.495, Math.max(-0.35, startGapBottom + deltaGap));
       applyGap(); e.preventDefault();
     }, { passive: false });
 
@@ -1079,8 +1079,8 @@
     window.addEventListener('mousemove', (e) => {
       if (!isDraggingY || isChartLocked()) return;
       const deltaGap = (e.clientY - dragStartY) * 0.004;
-      gapTop = Math.min(0.48, Math.max(-0.35, startGapTop + deltaGap));
-      gapBottom = Math.min(0.48, Math.max(-0.35, startGapBottom + deltaGap));
+      gapTop = Math.min(0.495, Math.max(-0.35, startGapTop + deltaGap));
+      gapBottom = Math.min(0.495, Math.max(-0.35, startGapBottom + deltaGap));
       applyGap();
     });
     window.addEventListener('mouseup', () => { if (isDraggingY) { isDraggingY = false; dragZone.classList.remove('dragging'); } });
