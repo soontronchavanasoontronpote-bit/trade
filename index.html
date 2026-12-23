@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
-  <title>MT5 XAUUSD (Exness)</title>
+  <title>Alert App</title>
   <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -315,6 +315,19 @@
       display: inline-block;
       font-variant-numeric: tabular-nums;
     }
+    .mt5-news-countdown {
+      font-size: 10px;
+      font-weight: 700;
+      color: #ff6b6b;
+      font-family: monospace;
+      background: rgba(255, 59, 48, 0.14);
+      border: 1px solid rgba(255, 59, 48, 0.45);
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-top: 3px;
+      display: none;
+      font-variant-numeric: tabular-nums;
+    }
 
     .view-page {
       display: none;
@@ -567,6 +580,7 @@
     <div class="mt5-price-wrap">
       <div class="mt5-price-badge" id="livePrice">---</div>
       <div class="mt5-countdown" id="candleTimer">--:--</div>
+      <div class="mt5-news-countdown" id="newsTimer"></div>
     </div>
 
     <div id="stoAxisMask" class="axis-mask">
@@ -1401,7 +1415,7 @@
     function saveRenderUrl() {
       const val = document.getElementById('renderUrl').value.trim().replace(/\/+$/, '');
       localStorage.setItem('render_alert_url', val || DEFAULT_RENDER_URL);
-      syncAlertsToRender(); syncIndAlertsToRender(); loadHistory(currentTF);
+      syncAlertsToRender(); syncIndAlertsToRender(); loadHistory(currentTF); loadNextRedNews();
     }
     async function syncAlertsToRender() {
       const base = getRenderUrl(), el = document.getElementById('syncStatus');
@@ -1579,9 +1593,65 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fetchLivePrice(); });
     window.addEventListener('resize', () => chart.resize());
 
+    // ---------- Red News Countdown (ForexFactory USD High Impact) ----------
+    let nextRedNewsTs = null;
+    let nextRedNewsDateLabel = '';
+
+    async function loadNextRedNews() {
+      try {
+        const r = await fetch(`${getRenderUrl()}/news`, { cache: 'no-store' });
+        const d = await r.json();
+        const now = Date.now();
+        const upcoming = (d.news || [])
+          .map(n => ({ ts: new Date(n.date).getTime() }))
+          .filter(n => !isNaN(n.ts) && n.ts > now)
+          .sort((a, b) => a.ts - b.ts);
+
+        if (upcoming.length > 0) {
+          nextRedNewsTs = upcoming[0].ts;
+          nextRedNewsDateLabel = new Date(nextRedNewsTs).toLocaleDateString('th-TH', {
+            day: 'numeric', month: 'short'
+          });
+        } else {
+          nextRedNewsTs = null;
+        }
+        updateNewsCountdown();
+      } catch (e) {}
+    }
+
+    function updateNewsCountdown() {
+      const el = document.getElementById('newsTimer');
+      if (!el) return;
+      if (!nextRedNewsTs) {
+        el.style.display = 'none';
+        return;
+      }
+      const diff = nextRedNewsTs - Date.now();
+      if (diff <= 0) {
+        el.style.display = 'none';
+        loadNextRedNews();
+        return;
+      }
+      const totalSec = Math.floor(diff / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hrs = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      const timeStr = days > 0
+        ? `${days}d ${pad(hrs)}:${pad(mins)}:${pad(secs)}`
+        : `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+
+      el.textContent = `🔴 ${nextRedNewsDateLabel} • ${timeStr}`;
+      el.style.display = 'inline-block';
+    }
+
     updateMagnetUI(); syncChartLock(); renderIndMenus();
     document.getElementById('renderUrl').value = getRenderUrl();
     renderAlerts(); renderIndAlerts(); syncIndAlertsToRender(); loadHistory(currentTF);
+    loadNextRedNews();
+    setInterval(updateNewsCountdown, 1000);
+    setInterval(loadNextRedNews, 15 * 60 * 1000);
   </script>
 </body>
 </html>
