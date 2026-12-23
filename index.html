@@ -324,6 +324,22 @@
     }
     .alert-item.triggered { border-color: #ff3b30; opacity: 0.7; }
 
+    /* MT5 Checkbox Row */
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 4px;
+      font-size: 14px;
+      color: #e6e9ef;
+      cursor: pointer;
+    }
+    .check-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #2f80ed;
+    }
+
     /* MT5 Bottom Navigation Bar */
     .mt5-bottom {
       display: grid;
@@ -577,6 +593,23 @@
     </div>
   </div>
 
+  <!-- Modal: ตั้งค่า Fibonacci Levels + ช่องติ๊กแสดงราคา -->
+  <div class="modal-overlay" id="fiboModal" onclick="if(event.target===this) closeModal('fiboModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span>⚙️ ตั้งค่า Fibonacci</span>
+        <button class="tb-btn" onclick="closeModal('fiboModal')">✕</button>
+      </div>
+      <div class="section-lbl">ระดับ FIBONACCI LEVELS (คั่นด้วยลูกน้ำ)</div>
+      <input type="text" class="mt5-input" id="fiboLevelsInput" style="width:100%; margin-bottom:10px;" placeholder="0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618" />
+      <label class="check-row">
+        <input type="checkbox" id="fiboShowPriceCheck" />
+        <span>แสดงราคาหลัง % (เช่น 61.8% (3590.50))</span>
+      </label>
+      <button class="mt5-btn" style="width:100%; margin-top:10px;" onclick="saveFiboSettings()">บันทึกการตั้งค่า</button>
+    </div>
+  </div>
+
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => { for (const r of regs) r.unregister(); });
@@ -596,9 +629,10 @@
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
     let magnetMode = localStorage.getItem('magnet_mode') === 'strong_magnet' ? 'strong_magnet' : 'normal';
 
-    // ค่า Fibonacci Levels แบบกำหนดเอง
+    // ค่า Fibonacci Levels แบบกำหนดเอง (Default: แสดงแค่ % ไม่แสดงราคา)
     const DEFAULT_FIBO_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
     let fiboLevels = JSON.parse(localStorage.getItem('custom_fibo_levels') || 'null') || [...DEFAULT_FIBO_LEVELS];
+    let fiboShowPrice = localStorage.getItem('fibo_show_price') === 'true';
 
     let latestStoData = [];
     let latestRsiData = [];
@@ -607,7 +641,7 @@
     let isDrawingActive = false;
     let isModalOpen = false;
     let isManualLocked = false;
-    let isCrosshairEnabled = false; // เปิด Crosshair เฉพาะตอนกดค้างบนกราฟเท่านั้น
+    let isCrosshairEnabled = false;
 
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
     const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'RSI', 'KDJ', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
@@ -634,6 +668,10 @@
       const locked = isChartLocked();
       chart.setScrollEnabled(!locked);
       chart.setZoomEnabled(!locked);
+      const chartEl = document.getElementById('chart');
+      if (chartEl) {
+        chartEl.style.touchAction = locked ? 'none' : 'pan-x pan-y';
+      }
       const lockBtn = document.getElementById('lockBtn');
       if (lockBtn) {
         lockBtn.textContent = locked ? '🔒' : '🔓';
@@ -721,7 +759,7 @@
     function closeRadialMenu() {
       document.getElementById('mt5RadialOverlay').classList.remove('show');
       isModalOpen = false;
-      syncChartLock();
+      if (!isDrawingActive) syncChartLock();
     }
 
     // ฟังก์ชันอัปเดตตำแหน่งกล่องบังตัวเลข 100/60/20 และวาง 80/20 กับ 70/30 ให้ตรงเส้นประ
@@ -756,7 +794,7 @@
       });
     }
 
-    // ลงทะเบียน Custom Fibonacci Retracement ที่แก้ไข Levels ได้เอง
+    // ลงทะเบียน Custom Fibonacci Retracement (Default: แสดงแค่ %)
     klinecharts.registerOverlay({
       name: 'customFibo',
       totalStep: 3,
@@ -777,12 +815,13 @@
         const texts = [];
         fiboLevels.forEach(lvl => {
           const y = y2 + yDiff * lvl;
+          const pct = `${(lvl * 100).toFixed(1)}%`;
           const price = (p2.value + valDiff * lvl).toFixed(2);
           lines.push({ coordinates: [{ x: startX, y }, { x: endX, y }] });
           texts.push({
             x: endX - 6,
             y: y - 3,
-            text: `${(lvl * 100).toFixed(1)}% (${price})`,
+            text: fiboShowPrice ? `${pct} (${price})` : pct,
             align: 'right',
             baseline: 'bottom'
           });
@@ -796,9 +835,13 @@
     });
 
     function openFiboSettings() {
-      const cur = fiboLevels.join(', ');
-      const inp = prompt('ตั้งค่าระดับ Fibonacci Levels (คั่นด้วยลูกน้ำ):\nเช่น 0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618', cur);
-      if (inp === null) return;
+      document.getElementById('fiboLevelsInput').value = fiboLevels.join(', ');
+      document.getElementById('fiboShowPriceCheck').checked = fiboShowPrice;
+      openModal('fiboModal');
+    }
+
+    function saveFiboSettings() {
+      const inp = document.getElementById('fiboLevelsInput').value;
       const parsed = inp.split(',')
         .map(v => parseFloat(v.trim()))
         .filter(n => !isNaN(n))
@@ -808,8 +851,16 @@
         return;
       }
       fiboLevels = parsed;
+      fiboShowPrice = document.getElementById('fiboShowPriceCheck').checked;
       localStorage.setItem('custom_fibo_levels', JSON.stringify(fiboLevels));
-      alert('บันทึก Fibonacci Levels เรียบร้อยแล้ว');
+      localStorage.setItem('fibo_show_price', String(fiboShowPrice));
+      closeModal('fiboModal');
+      drawnIds.forEach(id => {
+        const ov = chart.getOverlayById(id);
+        if (ov && ov.name === 'customFibo') {
+          chart.overrideOverlay({ id, lock: ov.lock });
+        }
+      });
     }
 
     const chart = klinecharts.init('chart', {
@@ -1046,6 +1097,10 @@
     const chartEl = document.getElementById('chart');
 
     chartEl.addEventListener('touchstart', (e) => {
+      if (isDrawingActive) {
+        clearTimeout(longPressTimer);
+        return;
+      }
       if (e.touches.length !== 1) {
         clearTimeout(longPressTimer);
         return;
@@ -1057,7 +1112,7 @@
       touchMoved = false;
       longPressTriggered = false;
 
-      if (isDrawingActive || isModalOpen) return;
+      if (isModalOpen) return;
 
       clearTimeout(longPressTimer);
       longPressTimer = setTimeout(() => {
@@ -1079,6 +1134,10 @@
     }, { passive: true });
 
     chartEl.addEventListener('touchmove', (e) => {
+      if (isDrawingActive || isChartLocked()) {
+        clearTimeout(longPressTimer);
+        return;
+      }
       if (e.touches.length !== 1) {
         clearTimeout(longPressTimer);
         return;
@@ -1091,7 +1150,7 @@
         if (!longPressTriggered) clearTimeout(longPressTimer);
       }
 
-      if (!isPanningY || isDraggingY || isChartLocked()) return;
+      if (!isPanningY || isDraggingY) return;
       const deltaY = t.clientY - panStartY;
       if (Math.abs(deltaY) < 8) return;
       const shift = deltaY * 0.002;
@@ -1104,15 +1163,15 @@
       clearTimeout(longPressTimer);
       isPanningY = false;
 
+      if (isDrawingActive) return;
+
       const elapsed = Date.now() - touchStartTime;
       if (longPressTriggered || isCrosshairEnabled) {
-        // ปล่อยนิ้วหลังจากกดค้าง Crosshair → ปิด Crosshair และปลดล็อกกราฟ
         setCrosshairVisible(false);
         return;
       }
 
-      // ถ้าเป็น Tap สั้นๆ (ไม่ลาก ไม่ได้กำลังวาดเส้น) → เปิดวงล้อ MT5
-      if (!touchMoved && elapsed < 350 && !isDrawingActive && !isModalOpen && !isManualLocked) {
+      if (!touchMoved && elapsed < 350 && !isModalOpen && !isManualLocked) {
         openRadialMenu();
       }
     });
@@ -1177,7 +1236,7 @@
       syncChartLock();
     }
 
-    // วาดเส้นสไตล์ MT5 พร้อมแถบช่วยบอกขั้นตอน + ปุ่มเสร็จสิ้น/ยกเลิก
+    // วาดเส้นสไตล์ MT5 พร้อมแถบช่วยบอกขั้นตอน + ล็อกกราฟสนิทตอนวาด
     function showDrawBanner(text) {
       document.getElementById('drawBannerText').textContent = text;
       document.getElementById('drawBanner').classList.add('show');
@@ -1205,6 +1264,8 @@
     function startDraw(name, label) {
       hideCrosshairBox();
       isDrawingActive = true;
+      isManualLocked = false;
+      closeModal('drawModal');
       syncChartLock();
       const id = 'draw_' + Date.now();
       activeDrawId = id;
@@ -1213,6 +1274,11 @@
         name,
         id,
         mode: magnetMode,
+        lock: false,
+        onDrawStart: () => {
+          isDrawingActive = true;
+          syncChartLock();
+        },
         onDrawEnd: () => {
           finishActiveDraw();
         },
@@ -1226,7 +1292,6 @@
         }
       });
       drawnIds.push(id);
-      closeModal('drawModal');
       switchTab('chart');
     }
     function undoLastDrawing() {
@@ -1354,7 +1419,9 @@
     function closeModal(id) {
       document.getElementById(id).classList.remove('show');
       isModalOpen = false;
-      syncChartLock();
+      if (!isDrawingActive) {
+        syncChartLock();
+      }
     }
     function pickTF(tf, label) {
       hideCrosshairBox();
