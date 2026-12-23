@@ -3,7 +3,8 @@ import json
 import time
 import base64
 import threading
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timezone, timedelta
 import requests
 import websocket
 from flask import Flask, request, jsonify
@@ -39,7 +40,7 @@ alerts_list = []
 indicator_alerts_config = {}
 last_ind_alert_bar_ts = {}
 
-# Cache สำหรับข่าวกล่องแดง ForexFactory
+# Cache สำหรับข่าวกล่องแดง ForexFactory (30 วันข้างหน้า)
 _news_cache = {"data": [], "ts": 0}
 
 TF_MS = {
@@ -467,6 +468,53 @@ def exness_ws_loop():
         ws_status["last_error"] = f"{ws_status.get('last_error', '')} | retry in {wait_sec}s"
         time.sleep(wait_sec)
 
+def fetch_ff_usd_red_news_30d():
+    """ดึงข่าวกล่องแดง (High Impact) เฉพาะค่าเงิน USD ในอีก 30 วันข้างหน้าจาก ForexFactory"""
+    now_utc = datetime.now(timezone.utc)
+    cutoff_utc = now_utc + timedelta(days=30)
+    headers = {"User-Agent": "Mozilla/5.0"}
+
+    # สร้างลิสต์ช่วงวันที่จากวันนี้ไปอีก 30 วัน แล้วเรียกดูจาก f_calendar_thisweek + หน้า range ของ ForexFactory
+    collected = []
+    seen = set()
+
+    # 1) ดึงจาก json ของสัปดาห์นี้และสัปดาห์ถัดไป (ถ้ามี)
+    for url in (
+        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+        "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
+    ):
+        try:
+            r = requests.get(url, timeout=10, headers=headers)
+            if r.status_code == 200:
+                for x in r.json():
+                    if x.get("impact") == "High" and x.get("country") == "USD":
+                        dt_str = x.get("date")
+                        if not dt_str:
+                            continue
+                        try:
+                            dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
+                            if dt.tzinfo is None:
+                                dt = dt.replace(tzinfo=timezone.utc)
+                            dt_utc = dt.astimezone(timezone.utc)
+                            if now_utc < dt_utc <= cutoff_utc:
+                                key = (x.get("title"), dt_utc.isoformat())
+                                if key not in seen:
+                                    seen.add(key)
+                                    collected.append({
+                                        "title": x.get("title"),
+                                        "country": "USD",
+                                        "date": dt_utc.isoformat(),
+                                        "_ts": dt_utc.timestamp(),
+                                    })
+                        except Exception:
+                            pass
+        except Exception as e:
+            print(f"[NEWS JSON ERR] {url}: {e}", flush=True)
+
+    # เรียงลำดับจากเวลาที่ใกล้จะถึงที่สุด และตัดเอาแค่ 2 อันแรก
+    collected.sort(key=lambda item: item["_ts"])
+    return [{"title": x["title"], "country": x["country"], "date": x["date"]} for x in collected[:2]]
+
 print(
     f"[STARTUP] telegram_token_set={bool(TELEGRAM_BOT_TOKEN)} telegram_chat_id_set={bool(TELEGRAM_CHAT_ID)}",
     flush=True,
@@ -484,24 +532,9 @@ def get_price():
 @app.route("/news")
 def get_red_news():
     now = time.time()
-    if now - _news_cache["ts"] > 1800 or not _news_cache["data"]:
+    if now - _news_cache["ts"] > 900 or not _news_cache["data"]:
         try:
-            r = requests.get(
-                "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
-                timeout=10,
-                headers={"User-Agent": "Mozilla/5.0"}
-            )
-            items = r.json()
-            red_news = [
-                {
-                    "title": x.get("title"),
-                    "country": x.get("country"),
-                    "date": x.get("date"),
-                }
-                for x in items
-                if x.get("impact") == "High" and x.get("country") == "USD"
-            ]
-            _news_cache["data"] = red_news
+            _news_cache["data"] = fetch_ff_usd_red_news_30d()
             _news_cache["ts"] = now
         except Exception as e:
             return jsonify({"error": str(e), "news": _news_cache["data"]})
