@@ -296,6 +296,7 @@
     }
     .card-title { font-size: 12px; font-weight: 700; color: #2f80ed; margin-bottom: 8px; text-transform: uppercase; }
     .input-row { display: flex; gap: 6px; margin-bottom: 8px; }
+    .field-lbl { font-size: 11px; color: #9ea6b5; margin-bottom: 4px; display: block; }
     .mt5-input, .mt5-select {
       background: #0b0e13;
       border: 1px solid #2d3442;
@@ -305,6 +306,7 @@
       font-size: 13px;
     }
     .mt5-input { flex: 1; min-width: 0; }
+    .mt5-input.full { width: 100%; margin-bottom: 8px; }
     .mt5-btn {
       background: #2f80ed;
       border: none;
@@ -326,6 +328,40 @@
     .alert-item.triggered { border-color: #ff3b30; opacity: 0.7; }
     .alert-msg { font-size: 11px; color: #fbbf24; margin-top: 3px; }
     .alert-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    /* ตารางสวิตช์เปิด-ปิด STO / RSI Alert ราย TF */
+    .ind-alert-row {
+      display: grid;
+      grid-template-columns: 52px 1fr 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 6px;
+      border-bottom: 1px solid #1e2430;
+      font-size: 12px;
+    }
+    .ind-alert-row.head {
+      font-weight: 700;
+      color: #7f8694;
+      font-size: 11px;
+      border-bottom: 1px solid #2d3442;
+      padding-bottom: 6px;
+    }
+    .ind-tf-badge {
+      font-weight: 700;
+      color: #e6e9ef;
+    }
+    .sw-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .sw-wrap input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #2f80ed;
+    }
 
     /* MT5 Checkbox Row */
     .check-row {
@@ -516,7 +552,27 @@
     </div>
 
     <div class="card">
-      <div class="card-title">รายการ Alert ทั้งหมด</div>
+      <div class="card-title">STO (80/20) & RSI (70/30) ALERT • รอปิดแท่ง</div>
+      <div id="indAlertList"></div>
+      <div id="indSyncStatus" style="font-size:11px; color:#8f96a3; margin-top:6px;">*แจ้งเตือนเมื่อแท่งเทียนของ TF นั้นปิดเท่านั้น</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">ข้อความแจ้งเตือน STO / RSI (กำหนดเองได้)</div>
+      <label class="field-lbl">🔴 STO Overbought (≥ 80)</label>
+      <input type="text" class="mt5-input full" id="msgStoOb" placeholder="เว้นว่าง = ค่ามาตรฐาน (ใช้ {tf}, {val}, {price} ได้)" />
+      <label class="field-lbl">🟢 STO Oversold (≤ 20)</label>
+      <input type="text" class="mt5-input full" id="msgStoOs" placeholder="เว้นว่าง = ค่ามาตรฐาน (ใช้ {tf}, {val}, {price} ได้)" />
+      <label class="field-lbl">🔴 RSI Overbought (≥ 70)</label>
+      <input type="text" class="mt5-input full" id="msgRsiOb" placeholder="เว้นว่าง = ค่ามาตรฐาน (ใช้ {tf}, {val}, {price} ได้)" />
+      <label class="field-lbl">🟢 RSI Oversold (≤ 30)</label>
+      <input type="text" class="mt5-input full" id="msgRsiOs" placeholder="เว้นว่าง = ค่ามาตรฐาน (ใช้ {tf}, {val}, {price} ได้)" />
+      <button class="mt5-btn" style="width:100%;" onclick="saveIndAlertMessages()">บันทึกข้อความ STO / RSI</button>
+      <div id="indMsgStatus" style="font-size:11px; color:#8f96a3; margin-top:6px;">*ใส่ {tf} = TF, {val} = ค่าที่ปิด, {price} = ราคาปิด</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">รายการ Alert ราคาทั้งหมด</div>
       <div id="alertList"></div>
       <button class="mt5-btn danger" onclick="clearAllAlerts()" style="margin-top:8px;">ลบ Alert ทั้งหมด</button>
     </div>
@@ -638,6 +694,28 @@
     const DEFAULT_RENDER_URL = 'https://trade-fium.onrender.com';
     const getRenderUrl = () => (localStorage.getItem('render_alert_url') || DEFAULT_RENDER_URL).trim().replace(/\/+$/, '');
 
+    const ALL_TFS = [
+      { key: '1min', label: 'M1' },
+      { key: '3min', label: 'M3' },
+      { key: '5min', label: 'M5' },
+      { key: '15min', label: 'M15' },
+      { key: '30min', label: 'M30' },
+      { key: '1h', label: 'H1' },
+      { key: '2h', label: 'H2' },
+      { key: '4h', label: 'H4' },
+      { key: '1day', label: 'D1' },
+      { key: '1week', label: 'W1' }
+    ];
+
+    let indAlertsConfig = JSON.parse(localStorage.getItem('ind_alerts_config') || 'null') || {};
+    ALL_TFS.forEach(t => {
+      if (!indAlertsConfig[t.key]) indAlertsConfig[t.key] = { sto: false, rsi: false };
+    });
+
+    let indAlertMessages = JSON.parse(localStorage.getItem('ind_alert_messages') || 'null') || {
+      sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: ''
+    };
+
     let currentTF = '5min';
     let pollTimer = null;
     let lastBar = null;
@@ -648,7 +726,6 @@
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
     let magnetMode = localStorage.getItem('magnet_mode') === 'strong_magnet' ? 'strong_magnet' : 'normal';
 
-    // ค่า Fibonacci Levels แบบกำหนดเอง (Default: แสดงแค่ % ไม่แสดงราคา)
     const DEFAULT_FIBO_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
     let fiboLevels = JSON.parse(localStorage.getItem('custom_fibo_levels') || 'null') || [...DEFAULT_FIBO_LEVELS];
     let fiboShowPrice = localStorage.getItem('fibo_show_price') === 'true';
@@ -725,7 +802,7 @@
       setCrosshairVisible(false);
     }
 
-    // สร้างวงล้อเมนูลัดสไตล์ MT5
+    // วงล้อเมนูลัดสไตล์ MT5
     const RADIAL_ITEMS = [
       { label: 'M1', tf: '1min', angle: -135 },
       { label: 'M3', tf: '3min', angle: -108 },
@@ -812,7 +889,7 @@
       });
     }
 
-    // ลงทะเบียน Custom Fibonacci Retracement (Default: แสดงแค่ %)
+    // Custom Fibonacci Retracement
     klinecharts.registerOverlay({
       name: 'customFibo',
       totalStep: 3,
@@ -1054,7 +1131,7 @@
       chBox.style.top = top + 'px';
     });
 
-    // Y-Axis Drag & Free Movement (ปลดล็อกให้หดกราฟได้สุดถึง 0.495 / ขยายได้ถึง -0.35)
+    // Y-Axis Drag & Free Movement
     let gapTop = 0.2, gapBottom = 0.1;
     let isDraggingY = false, dragStartY = 0, startGapTop = 0.2, startGapBottom = 0.1, lastTapTime = 0;
 
@@ -1113,23 +1190,15 @@
     const chartEl = document.getElementById('chart');
 
     chartEl.addEventListener('touchstart', (e) => {
-      if (isDrawingActive) {
-        clearTimeout(longPressTimer);
-        return;
-      }
-      if (e.touches.length !== 1) {
-        clearTimeout(longPressTimer);
-        return;
-      }
+      if (isDrawingActive) { clearTimeout(longPressTimer); return; }
+      if (e.touches.length !== 1) { clearTimeout(longPressTimer); return; }
       const t = e.touches[0];
       touchStartX = t.clientX;
       touchStartY = t.clientY;
       touchStartTime = Date.now();
       touchMoved = false;
       longPressTriggered = false;
-
       if (isModalOpen) return;
-
       clearTimeout(longPressTimer);
       longPressTimer = setTimeout(() => {
         if (!touchMoved && !isDrawingActive && !isModalOpen) {
@@ -1140,7 +1209,6 @@
           if (navigator.vibrate) navigator.vibrate(25);
         }
       }, 400);
-
       if (!isChartLocked()) {
         isPanningY = true;
         panStartY = t.clientY;
@@ -1150,14 +1218,8 @@
     }, { passive: true });
 
     chartEl.addEventListener('touchmove', (e) => {
-      if (isDrawingActive || isChartLocked()) {
-        clearTimeout(longPressTimer);
-        return;
-      }
-      if (e.touches.length !== 1) {
-        clearTimeout(longPressTimer);
-        return;
-      }
+      if (isDrawingActive || isChartLocked()) { clearTimeout(longPressTimer); return; }
+      if (e.touches.length !== 1) { clearTimeout(longPressTimer); return; }
       const t = e.touches[0];
       const dx = Math.abs(t.clientX - touchStartX);
       const dy = Math.abs(t.clientY - touchStartY);
@@ -1165,7 +1227,6 @@
         touchMoved = true;
         if (!longPressTriggered) clearTimeout(longPressTimer);
       }
-
       if (!isPanningY || isDraggingY) return;
       const deltaY = t.clientY - panStartY;
       if (Math.abs(deltaY) < 8) return;
@@ -1178,18 +1239,10 @@
     chartEl.addEventListener('touchend', () => {
       clearTimeout(longPressTimer);
       isPanningY = false;
-
       if (isDrawingActive) return;
-
       const elapsed = Date.now() - touchStartTime;
-      if (longPressTriggered || isCrosshairEnabled) {
-        setCrosshairVisible(false);
-        return;
-      }
-
-      if (!touchMoved && elapsed < 350 && !isModalOpen && !isManualLocked) {
-        openRadialMenu();
-      }
+      if (longPressTriggered || isCrosshairEnabled) { setCrosshairVisible(false); return; }
+      if (!touchMoved && elapsed < 350 && !isModalOpen && !isManualLocked) openRadialMenu();
     });
 
     chartEl.addEventListener('touchcancel', () => {
@@ -1281,7 +1334,6 @@
       magnetMode = 'strong_magnet';
       localStorage.setItem('magnet_mode', magnetMode);
       updateMagnetUI();
-
       isDrawingActive = true;
       isManualLocked = false;
       closeModal('drawModal');
@@ -1294,21 +1346,10 @@
         id,
         mode: 'strong_magnet',
         lock: false,
-        onDrawStart: () => {
-          isDrawingActive = true;
-          syncChartLock();
-        },
-        onDrawEnd: () => {
-          finishActiveDraw();
-        },
-        onPressedMoveStart: () => {
-          isDrawingActive = true;
-          syncChartLock();
-        },
-        onPressedMoveEnd: () => {
-          isDrawingActive = false;
-          syncChartLock();
-        }
+        onDrawStart: () => { isDrawingActive = true; syncChartLock(); },
+        onDrawEnd: () => { finishActiveDraw(); },
+        onPressedMoveStart: () => { isDrawingActive = true; syncChartLock(); },
+        onPressedMoveEnd: () => { isDrawingActive = false; syncChartLock(); }
       });
       drawnIds.push(id);
       switchTab('chart');
@@ -1324,7 +1365,92 @@
       closeModal('drawModal');
     }
 
-    // Alerts & Render Sync (วิ่งผ่านราคา + แก้ไขได้ + ลบเส้นออกจากกราฟทันทีเมื่อเตือนแล้ว)
+    // ---------- STO / RSI Alert ราย TF + ข้อความกำหนดเอง ----------
+    function renderIndAlerts() {
+      const box = document.getElementById('indAlertList');
+      if (!box) return;
+      let html = `
+        <div class="ind-alert-row head">
+          <div>TF</div>
+          <div style="text-align:center;">STO (80/20)</div>
+          <div style="text-align:center;">RSI (70/30)</div>
+        </div>
+      `;
+      ALL_TFS.forEach(t => {
+        const cfg = indAlertsConfig[t.key] || { sto: false, rsi: false };
+        html += `
+          <div class="ind-alert-row">
+            <div class="ind-tf-badge">${t.label}</div>
+            <label class="sw-wrap">
+              <input type="checkbox" ${cfg.sto ? 'checked' : ''} onchange="toggleIndAlert('${t.key}', 'sto', this.checked)" />
+              <span>${cfg.sto ? 'เปิด' : 'ปิด'}</span>
+            </label>
+            <label class="sw-wrap">
+              <input type="checkbox" ${cfg.rsi ? 'checked' : ''} onchange="toggleIndAlert('${t.key}', 'rsi', this.checked)" />
+              <span>${cfg.rsi ? 'เปิด' : 'ปิด'}</span>
+            </label>
+          </div>
+        `;
+      });
+      box.innerHTML = html;
+    }
+
+    function loadIndAlertMessagesUI() {
+      document.getElementById('msgStoOb').value = indAlertMessages.sto_ob || '';
+      document.getElementById('msgStoOs').value = indAlertMessages.sto_os || '';
+      document.getElementById('msgRsiOb').value = indAlertMessages.rsi_ob || '';
+      document.getElementById('msgRsiOs').value = indAlertMessages.rsi_os || '';
+    }
+
+    function saveIndAlertMessages() {
+      indAlertMessages = {
+        sto_ob: (document.getElementById('msgStoOb').value || '').trim(),
+        sto_os: (document.getElementById('msgStoOs').value || '').trim(),
+        rsi_ob: (document.getElementById('msgRsiOb').value || '').trim(),
+        rsi_os: (document.getElementById('msgRsiOs').value || '').trim()
+      };
+      localStorage.setItem('ind_alert_messages', JSON.stringify(indAlertMessages));
+      syncIndAlertsToRender();
+      const el = document.getElementById('indMsgStatus');
+      if (el) {
+        el.style.color = '#00c805';
+        el.textContent = '✅ บันทึกและซิงก์ข้อความ STO/RSI แล้ว';
+      }
+    }
+
+    function toggleIndAlert(tfKey, indType, enabled) {
+      if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = { sto: false, rsi: false };
+      indAlertsConfig[tfKey][indType] = enabled;
+      localStorage.setItem('ind_alerts_config', JSON.stringify(indAlertsConfig));
+      renderIndAlerts();
+      syncIndAlertsToRender();
+    }
+
+    async function syncIndAlertsToRender() {
+      const base = getRenderUrl();
+      const el = document.getElementById('indSyncStatus');
+      try {
+        const r = await fetch(`${base}/indicator-alerts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ config: indAlertsConfig, messages: indAlertMessages })
+        });
+        if (r.ok && el) {
+          el.style.color = '#00c805';
+          el.textContent = '✅ ซิงก์การเปิด-ปิด & ข้อความ STO/RSI Alert ขึ้น Render แล้ว';
+        } else if (el) {
+          el.style.color = '#ff3b30';
+          el.textContent = '❌ ซิงก์ STO/RSI Alert ไม่สำเร็จ';
+        }
+      } catch (e) {
+        if (el) {
+          el.style.color = '#ff3b30';
+          el.textContent = '❌ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้';
+        }
+      }
+    }
+
+    // ---------- Price Alerts & Render Sync ----------
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
     }
@@ -1339,7 +1465,6 @@
       } catch(e){}
     }
 
-    // วาดเฉพาะ Alert ที่ยังไม่เตือน; ถ้าเตือนแล้วให้ลบเส้นออกจากกราฟ
     function drawAlertLine(a) {
       if (!a || !a.id) return;
       if (a.triggered) {
@@ -1372,6 +1497,7 @@
       const val = document.getElementById('renderUrl').value.trim().replace(/\/+$/, '');
       localStorage.setItem('render_alert_url', val || DEFAULT_RENDER_URL);
       syncAlertsToRender();
+      syncIndAlertsToRender();
       loadHistory(currentTF);
     }
     async function syncAlertsToRender() {
@@ -1517,9 +1643,7 @@
     function closeModal(id) {
       document.getElementById(id).classList.remove('show');
       isModalOpen = false;
-      if (!isDrawingActive) {
-        syncChartLock();
-      }
+      if (!isDrawingActive) syncChartLock();
     }
     function pickTF(tf, label) {
       hideCrosshairBox();
@@ -1632,6 +1756,9 @@
     renderIndMenus();
     document.getElementById('renderUrl').value = getRenderUrl();
     renderAlerts();
+    renderIndAlerts();
+    loadIndAlertMessagesUI();
+    syncIndAlertsToRender();
     loadHistory(currentTF);
   </script>
 </body>
