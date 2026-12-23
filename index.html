@@ -541,17 +541,59 @@
     });
     chart.setPriceVolumePrecision(2, 0);
 
-    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 ยาวสุดกรอบ + แกนขวาสุดแสดงเฉพาะ 80 / 20
+    // ฟังก์ชันวาดเส้นประแนวนอนสุดกรอบ + ทับตัวเลขแกนขวา (แทน 100/60/20)
+    function drawLevelsAndYAxisLabels(ctx, bounding, yAxis, levels) {
+      // 1) เส้นประแนวนอนสุดซ้าย-ขวา
+      levels.forEach(val => {
+        const y = yAxis.convertToPixel(val);
+        if (y < 0 || y > bounding.height) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#7f8694';
+        ctx.lineWidth = 1;
+        ctx.moveTo(0, y);
+        ctx.lineTo(bounding.width, y);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // 2) ลบตัวเลขเดิม (100/60/20) ในคอลัมน์ขวาสุด แล้วเขียนค่าใหม่ (80/20 หรือ 70/30) ทับ
+      const axisWidth = 68;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, bounding.width + axisWidth + 20, bounding.height);
+      ctx.clip();
+
+      // ถมพื้นหลังดำทับเฉพาะคอลัมน์แกน Y ทางขวา (เลยเส้นแบ่งแกนออกไป)
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(bounding.width + 1, 0, axisWidth + 20, bounding.height);
+
+      // เขียนขีดเล็กและตัวเลขใหม่ (80/20 หรือ 70/30) ให้ตรงระดับเส้นประ
+      ctx.strokeStyle = '#7f8694';
+      ctx.fillStyle = '#7f8694';
+      ctx.font = '12px Roboto, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+
+      levels.forEach(val => {
+        const y = yAxis.convertToPixel(val);
+        if (y < 0 || y > bounding.height) return;
+        ctx.beginPath();
+        ctx.moveTo(bounding.width, y);
+        ctx.lineTo(bounding.width + 4, y);
+        ctx.stroke();
+        ctx.fillText(String(val), bounding.width + 7, y);
+      });
+
+      ctx.restore();
+    }
+
+    // 1) Stochastic (9, 3, 3): เส้นประ 80/20 สุดกรอบ + แกนขวา 80 / 20
     klinecharts.registerIndicator({
       name: 'STO', shortName: 'STO', calcParams: [9, 3, 3],
       minValue: 0, maxValue: 100,
       precision: 0,
-      createTicks: ({ yAxis }) => {
-        return [
-          { coord: yAxis.convertToPixel(80), value: 80, text: '80' },
-          { coord: yAxis.convertToPixel(20), value: 20, text: '20' }
-        ];
-      },
       createTooltipDataSource: ({ indicator }) => ({
         name: indicator.shortName,
         values: []
@@ -561,21 +603,7 @@
         { key: 'd', title: '%D: ', type: 'line', styles: () => ({ color: '#ff3b30', size: 1.5 }) }
       ],
       draw: ({ ctx, bounding, yAxis }) => {
-        const drawHLine = (val) => {
-          const y = yAxis.convertToPixel(val);
-          if (y < 0 || y > bounding.height) return;
-          ctx.save();
-          ctx.beginPath();
-          ctx.setLineDash([4, 4]);
-          ctx.strokeStyle = '#7f8694';
-          ctx.lineWidth = 1;
-          ctx.moveTo(0, y);
-          ctx.lineTo(bounding.width, y);
-          ctx.stroke();
-          ctx.restore();
-        };
-        drawHLine(80);
-        drawHLine(20);
+        drawLevelsAndYAxisLabels(ctx, bounding, yAxis, [80, 20]);
         return false;
       },
       calc: (dataList, indicator) => {
@@ -599,17 +627,11 @@
       }
     });
 
-    // 2) RSI (14): เส้นประ 70/30 ยาวสุดกรอบ + แกนขวาสุดแสดงเฉพาะ 70 / 30
+    // 2) RSI (14): เส้นประ 70/30 สุดกรอบ + แกนขวา 70 / 30
     klinecharts.registerIndicator({
       name: 'RSI', shortName: 'RSI', calcParams: [14],
       minValue: 0, maxValue: 100,
       precision: 0,
-      createTicks: ({ yAxis }) => {
-        return [
-          { coord: yAxis.convertToPixel(70), value: 70, text: '70' },
-          { coord: yAxis.convertToPixel(30), value: 30, text: '30' }
-        ];
-      },
       createTooltipDataSource: ({ indicator }) => ({
         name: indicator.shortName,
         values: []
@@ -618,21 +640,7 @@
         { key: 'rsi', title: 'RSI: ', type: 'line', styles: () => ({ color: '#00c805', size: 1.5 }) }
       ],
       draw: ({ ctx, bounding, yAxis }) => {
-        const drawHLine = (val) => {
-          const y = yAxis.convertToPixel(val);
-          if (y < 0 || y > bounding.height) return;
-          ctx.save();
-          ctx.beginPath();
-          ctx.setLineDash([4, 4]);
-          ctx.strokeStyle = '#7f8694';
-          ctx.lineWidth = 1;
-          ctx.moveTo(0, y);
-          ctx.lineTo(bounding.width, y);
-          ctx.stroke();
-          ctx.restore();
-        };
-        drawHLine(70);
-        drawHLine(30);
+        drawLevelsAndYAxisLabels(ctx, bounding, yAxis, [70, 30]);
         return false;
       },
       calc: (dataList, indicator) => {
@@ -764,7 +772,7 @@
     chartEl.addEventListener('touchcancel', () => { isPanningY = false; hideCrosshairBox(); });
     chartEl.addEventListener('mouseleave', hideCrosshairBox);
 
-    // เปิดใช้งาน STO และ RSI โดยใช้ createTicks แทนที่ตัวเลขแกนขวาสุดเป็น 80/20 และ 70/30
+    // เปิดใช้งาน STO และ RSI
     activeSubInds.set('STO', chart.createIndicator(
       { name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false,
       { height: 95, minHeight: 45, dragEnabled: true }
