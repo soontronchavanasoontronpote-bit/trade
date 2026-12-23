@@ -67,6 +67,32 @@
     .live-dot.online { background: #00c805; box-shadow: 0 0 6px #00c805; }
     .live-dot.error { background: #ff3b30; }
 
+    /* แถบช่วยวาดเส้นสไตล์ MT5 */
+    #drawBanner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      z-index: 40;
+    }
+    #drawBanner.show { display: flex; }
+    .db-actions { display: flex; gap: 6px; }
+    .db-btn {
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.4);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .db-btn.cancel { background: rgba(239,68,68,0.85); border-color: #fca5a5; }
+
     /* มุมแสดงราคา/คู่เงินบนกราฟสไตล์ MT5 */
     .chart-wrap { position: relative; flex: 1; width: 100%; min-height: 0; background: #000000; }
     #chart { width: 100%; height: 100%; touch-action: none; }
@@ -319,6 +345,15 @@
     </div>
   </div>
 
+  <!-- แถบแจ้งสถานะตอนกำลังวาดเส้น (สไตล์ MT5) -->
+  <div id="drawBanner">
+    <span id="drawBannerText">แตะวางจุดบนกราฟเพื่อลากเส้น...</span>
+    <div class="db-actions">
+      <button class="db-btn cancel" onclick="cancelActiveDraw()">✕ ยกเลิก</button>
+      <button class="db-btn" onclick="finishActiveDraw()">✓ เสร็จสิ้น</button>
+    </div>
+  </div>
+
   <!-- หน้า 1: Chart (หน้าหลักแบบ MT5) -->
   <div class="chart-wrap" id="page-chart">
     <div class="mt5-overlay-info">
@@ -479,16 +514,16 @@
   <div class="modal-overlay" id="drawModal" onclick="if(event.target===this) closeModal('drawModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <span>△ Objects (วาดเส้น)</span>
+        <span>△ Objects (วาดเส้นสไตล์ MT5)</span>
         <button class="tb-btn" onclick="closeModal('drawModal')">✕</button>
       </div>
       <div class="grid-3">
-        <div class="tile center" onclick="startDraw('segment')">Trendline</div>
-        <div class="tile center" onclick="startDraw('horizontalStraightLine')">Horizontal</div>
-        <div class="tile center" onclick="startDraw('verticalStraightLine')">Vertical</div>
-        <div class="tile center" onclick="startDraw('rayLine')">Ray</div>
-        <div class="tile center" onclick="startDraw('parallelStraightLine')">Channel</div>
-        <div class="tile center" onclick="startDraw('fibonacciLine')">Fibonacci</div>
+        <div class="tile center" onclick="startDraw('segment', 'Trendline')">╱ Trendline</div>
+        <div class="tile center" onclick="startDraw('horizontalStraightLine', 'Horizontal')">― Horizontal</div>
+        <div class="tile center" onclick="startDraw('verticalStraightLine', 'Vertical')">│ Vertical</div>
+        <div class="tile center" onclick="startDraw('rayLine', 'Ray')">↗ Ray</div>
+        <div class="tile center" onclick="startDraw('parallelStraightLine', 'Channel')">⫽ Channel</div>
+        <div class="tile center" onclick="startDraw('fibonacciLine', 'Fibonacci')">☰ Fibonacci</div>
       </div>
       <div style="display:flex; gap:8px; margin-top:12px;">
         <button class="mt5-btn ghost" style="margin:0;" onclick="undoLastDrawing(); closeModal('drawModal');">↩ ลบเส้นล่าสุด</button>
@@ -512,6 +547,7 @@
     let pollTimer = null;
     let lastBar = null;
     let drawnIds = [];
+    let activeDrawId = null;
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
     let magnetMode = localStorage.getItem('magnet_mode') === 'strong_magnet' ? 'strong_magnet' : 'normal';
 
@@ -622,6 +658,22 @@
             showName: true,
             showParams: true,
             text: { size: 11, color: '#9ea6b5', marginTop: 4, marginLeft: 6 }
+          }
+        },
+        overlay: {
+          point: {
+            color: '#2f80ed',
+            borderColor: '#ffffff',
+            borderSize: 2,
+            radius: 7,
+            activeColor: '#fbbf24',
+            activeBorderColor: '#ffffff',
+            activeBorderSize: 2,
+            activeRadius: 10
+          },
+          line: {
+            color: '#2f80ed',
+            size: 1.8
           }
         },
         xAxis: { axisLine: { color: '#262c36' }, tickText: { color: '#7f8694' } },
@@ -880,19 +932,44 @@
       syncChartLock();
     }
 
-    // วาดเส้น: ล็อกหน้าจอกราฟทันทีตอนเริ่มวาด และปลดล็อกเมื่อวาดจบ
-    function startDraw(name) {
+    // วาดเส้นสไตล์ MT5 พร้อมแถบช่วยบอกขั้นตอน + ปุ่มเสร็จสิ้น/ยกเลิก
+    function showDrawBanner(text) {
+      document.getElementById('drawBannerText').textContent = text;
+      document.getElementById('drawBanner').classList.add('show');
+    }
+    function hideDrawBanner() {
+      document.getElementById('drawBanner').classList.remove('show');
+    }
+    function finishActiveDraw() {
+      isDrawingActive = false;
+      activeDrawId = null;
+      hideDrawBanner();
+      syncChartLock();
+    }
+    function cancelActiveDraw() {
+      if (activeDrawId) {
+        chart.removeOverlay({ id: activeDrawId });
+        drawnIds = drawnIds.filter(i => i !== activeDrawId);
+        activeDrawId = null;
+      }
+      isDrawingActive = false;
+      hideDrawBanner();
+      syncChartLock();
+    }
+
+    function startDraw(name, label) {
       hideCrosshairBox();
       isDrawingActive = true;
       syncChartLock();
       const id = 'draw_' + Date.now();
+      activeDrawId = id;
+      showDrawBanner(`แตะวางจุดบนกราฟ: ${label}`);
       chart.createOverlay({
         name,
         id,
         mode: magnetMode,
         onDrawEnd: () => {
-          isDrawingActive = false;
-          syncChartLock();
+          finishActiveDraw();
         },
         onPressedMoveStart: () => {
           isDrawingActive = true;
@@ -909,14 +986,12 @@
     }
     function undoLastDrawing() {
       if (drawnIds.length) chart.removeOverlay({ id: drawnIds.pop() });
-      isDrawingActive = false;
-      syncChartLock();
+      finishActiveDraw();
     }
     function clearAllDrawings() {
       drawnIds.forEach(id => chart.removeOverlay({ id }));
       drawnIds = [];
-      isDrawingActive = false;
-      syncChartLock();
+      finishActiveDraw();
       closeModal('drawModal');
     }
 
