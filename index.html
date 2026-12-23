@@ -518,7 +518,7 @@
     let latestStoData = [];
     let latestRsiData = [];
 
-    // ระบบล็อกหน้าจอกราฟรวมศูนย์ (ล็อกเมื่อใช้เครื่องมือทุกชนิด)
+    // ระบบล็อกหน้าจอกราฟ: ล็อกเฉพาะตอนกำลังใช้เครื่องมือจริงเท่านั้น (ไม่ล็อกแค่เพราะเปิด Magnet ทิ้งไว้)
     let isCrosshairActive = false;
     let isDrawingActive = false;
     let isModalOpen = false;
@@ -542,7 +542,7 @@
     const chBox = document.getElementById('mt5CrosshairBox');
 
     function isChartLocked() {
-      return isManualLocked || isDrawingActive || isCrosshairActive || isModalOpen || (magnetMode === 'strong_magnet');
+      return isManualLocked || isDrawingActive || isCrosshairActive || isModalOpen;
     }
 
     function syncChartLock() {
@@ -866,7 +866,7 @@
       if (tab === 'chart') setTimeout(() => chart.resize(), 50);
     }
 
-    // Magnet Mode (เหมือน TradingView) — เปิดแล้วล็อกกราฟให้อัตโนมัติ
+    // Magnet Mode (เหมือน TradingView) — เปิดทิ้งไว้ได้โดยไม่ล็อกกราฟ
     function updateMagnetUI() {
       const btn = document.getElementById('magnetBtn');
       if (!btn) return;
