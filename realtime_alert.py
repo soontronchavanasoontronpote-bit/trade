@@ -40,8 +40,9 @@ alerts_list = []
 indicator_alerts_config = {}
 last_ind_alert_bar_ts = {}
 
-# Cache สำหรับข่าวกล่องแดง ForexFactory (30 วันข้างหน้า)
+# Cache สำหรับข่าวกล่องแดง ForexFactory (30 วันข้างหน้า) และกันส่งแจ้งเตือนซ้ำ
 _news_cache = {"data": [], "ts": 0}
+_sent_news_alerts = set()
 
 TF_MS = {
     "1min": 60000,
@@ -474,11 +475,9 @@ def fetch_ff_usd_red_news_30d():
     cutoff_utc = now_utc + timedelta(days=30)
     headers = {"User-Agent": "Mozilla/5.0"}
 
-    # สร้างลิสต์ช่วงวันที่จากวันนี้ไปอีก 30 วัน แล้วเรียกดูจาก f_calendar_thisweek + หน้า range ของ ForexFactory
     collected = []
     seen = set()
 
-    # 1) ดึงจาก json ของสัปดาห์นี้และสัปดาห์ถัดไป (ถ้ามี)
     for url in (
         "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
         "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
@@ -511,15 +510,50 @@ def fetch_ff_usd_red_news_30d():
         except Exception as e:
             print(f"[NEWS JSON ERR] {url}: {e}", flush=True)
 
-    # เรียงลำดับจากเวลาที่ใกล้จะถึงที่สุด และตัดเอาแค่ 2 อันแรก
     collected.sort(key=lambda item: item["_ts"])
     return [{"title": x["title"], "country": x["country"], "date": x["date"]} for x in collected[:2]]
+
+def news_alert_loop():
+    """เช็กข่าวกล่องแดง USD ทุก 30 วินาที ถ้าเหลือ <= 15 นาที ให้ส่งเข้า Telegram"""
+    while True:
+        try:
+            now_ts = time.time()
+            if now_ts - _news_cache["ts"] > 900 or not _news_cache["data"]:
+                _news_cache["data"] = fetch_ff_usd_red_news_30d()
+                _news_cache["ts"] = now_ts
+
+            now_utc = datetime.now(timezone.utc)
+            for item in _news_cache.get("data", []):
+                dt_str = item.get("date")
+                title = item.get("title", "USD High Impact News")
+                if not dt_str:
+                    continue
+                key = f"{title}_{dt_str}"
+                if key in _sent_news_alerts:
+                    continue
+
+                dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                diff_sec = (dt.astimezone(timezone.utc) - now_utc).total_seconds()
+
+                if 0 < diff_sec <= 900:
+                    _sent_news_alerts.add(key)
+                    mins_left = max(1, int(round(diff_sec / 60)))
+                    dt_th = dt.astimezone(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
+                    msg = f"🟢 แจ้งเตือนข่าวกล่องแดง USD!\nข่าว: {title}\nเวลาออก: {dt_th} (อีก ~{mins_left} นาที)"
+                    print(f"[NEWS ALERT] {msg}", flush=True)
+                    send_telegram(msg)
+        except Exception as e:
+            print(f"[NEWS LOOP ERR] {e}", flush=True)
+        time.sleep(30)
 
 print(
     f"[STARTUP] telegram_token_set={bool(TELEGRAM_BOT_TOKEN)} telegram_chat_id_set={bool(TELEGRAM_CHAT_ID)}",
     flush=True,
 )
 threading.Thread(target=exness_ws_loop, daemon=True).start()
+threading.Thread(target=news_alert_loop, daemon=True).start()
 
 @app.route("/")
 def health():
