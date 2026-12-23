@@ -469,7 +469,7 @@ def exness_ws_loop():
         time.sleep(wait_sec)
 
 def fetch_tv_usd_red_news_30d(target_currency="USD"):
-    """ดึงข่าวกล่องแดง (importance == 1) จาก TradingView Economic Calendar API ล่วงหน้า 30 วัน"""
+    """ดึงข่าวกล่องแดง (importance == 1) และข่าวใหญ่ FOMC/CPI/NFP จาก TradingView ล่วงหน้า 30 วัน (ไม่เอาเวลาซ้ำ)"""
     now_utc = datetime.now(timezone.utc)
     cutoff_utc = now_utc + timedelta(days=30)
 
@@ -485,7 +485,10 @@ def fetch_tv_usd_red_news_30d(target_currency="USD"):
         "countries": "US" if target_currency.upper() == "USD" else "",
     }
 
+    must_include_keywords = ("fomc", "cpi", "nonfarm", "payroll", "interest rate", "pce", "gdp")
     collected = []
+    seen_times = set()
+
     try:
         r = requests.get(url, headers=headers, params=params, timeout=15)
         if r.status_code != 200:
@@ -497,12 +500,19 @@ def fetch_tv_usd_red_news_30d(target_currency="USD"):
         for ev in events:
             currency = (ev.get("currency") or "").strip().upper()
             importance = ev.get("importance")
-            # TradingView: importance == 1 คือระดับ High (กล่องแดง 3 ดาว)
-            if currency != target_currency.upper() or importance != 1:
+            title = (ev.get("title") or "High Impact News").strip()
+            title_low = title.lower()
+
+            if currency != target_currency.upper():
+                continue
+
+            # รับข่าว importance == 1 หรือข่าวสำคัญที่ TradingView อาจให้ importance == 0 (เช่น FOMC Minutes)
+            is_high = importance == 1
+            is_major_keyword = (importance == 0) and any(k in title_low for k in must_include_keywords)
+            if not (is_high or is_major_keyword):
                 continue
 
             date_str = ev.get("date")
-            title = (ev.get("title") or "High Impact News").strip()
             if not date_str:
                 continue
             try:
@@ -511,6 +521,10 @@ def fetch_tv_usd_red_news_30d(target_currency="USD"):
                     dt = dt.replace(tzinfo=timezone.utc)
                 dt_utc = dt.astimezone(timezone.utc)
                 if now_utc < dt_utc <= cutoff_utc:
+                    time_key = dt_utc.strftime("%Y-%m-%dT%H:%M")
+                    if time_key in seen_times:
+                        continue
+                    seen_times.add(time_key)
                     collected.append({
                         "title": title,
                         "country": currency,
