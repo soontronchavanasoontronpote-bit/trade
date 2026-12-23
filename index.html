@@ -725,12 +725,35 @@
       { key: '1week', label: 'W1' }
     ];
 
+    function defaultIndCfg(tfLabel) {
+      return {
+        sto: false,
+        rsi: false,
+        sto_ob: `Sto ${tfLabel} OB`,
+        sto_os: `Sto ${tfLabel} OS`,
+        rsi_ob: `RSI ${tfLabel} OB`,
+        rsi_os: `RSI ${tfLabel} OS`
+      };
+    }
+
     let indAlertsConfig = JSON.parse(localStorage.getItem('ind_alerts_config_v2') || 'null') || {};
     ALL_TFS.forEach(t => {
-      if (!indAlertsConfig[t.key]) {
-        indAlertsConfig[t.key] = { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
+      const def = defaultIndCfg(t.label);
+      const cur = indAlertsConfig[t.key];
+      if (!cur) {
+        indAlertsConfig[t.key] = def;
+      } else {
+        indAlertsConfig[t.key] = {
+          sto: !!cur.sto,
+          rsi: !!cur.rsi,
+          sto_ob: cur.sto_ob ? cur.sto_ob : def.sto_ob,
+          sto_os: cur.sto_os ? cur.sto_os : def.sto_os,
+          rsi_ob: cur.rsi_ob ? cur.rsi_ob : def.rsi_ob,
+          rsi_os: cur.rsi_os ? cur.rsi_os : def.rsi_os
+        };
       }
     });
+    localStorage.setItem('ind_alerts_config_v2', JSON.stringify(indAlertsConfig));
 
     let currentTF = '5min';
     let pollTimer = null;
@@ -1080,7 +1103,8 @@
       const box = document.getElementById('indAlertList');
       if (!box) return;
       box.innerHTML = ALL_TFS.map(t => {
-        const c = indAlertsConfig[t.key] || { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
+        const def = defaultIndCfg(t.label);
+        const c = indAlertsConfig[t.key] || def;
         return `
           <div class="tf-alert-card">
             <div class="tf-alert-head">${t.label}</div>
@@ -1091,8 +1115,8 @@
               </label>
               ${c.sto ? `
                 <div class="ind-inline-inputs">
-                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_ob || '')}" oninput="setIndMsg('${t.key}', 'sto_ob', this.value)" placeholder="ข้อความ ≥80" />
-                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_os || '')}" oninput="setIndMsg('${t.key}', 'sto_os', this.value)" placeholder="ข้อความ ≤20" />
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_ob || def.sto_ob)}" oninput="setIndMsg('${t.key}', 'sto_ob', this.value)" placeholder="${def.sto_ob}" />
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.sto_os || def.sto_os)}" oninput="setIndMsg('${t.key}', 'sto_os', this.value)" placeholder="${def.sto_os}" />
                 </div>
               ` : ''}
             </div>
@@ -1103,8 +1127,8 @@
               </label>
               ${c.rsi ? `
                 <div class="ind-inline-inputs">
-                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_ob || '')}" oninput="setIndMsg('${t.key}', 'rsi_ob', this.value)" placeholder="ข้อความ ≥70" />
-                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_os || '')}" oninput="setIndMsg('${t.key}', 'rsi_os', this.value)" placeholder="ข้อความ ≤30" />
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_ob || def.rsi_ob)}" oninput="setIndMsg('${t.key}', 'rsi_ob', this.value)" placeholder="${def.rsi_ob}" />
+                  <input type="text" class="ind-mini-input" value="${escapeHtml(c.rsi_os || def.rsi_os)}" oninput="setIndMsg('${t.key}', 'rsi_os', this.value)" placeholder="${def.rsi_os}" />
                 </div>
               ` : ''}
             </div>
@@ -1114,7 +1138,9 @@
     }
 
     function toggleIndAlert(tfKey, indType, enabled) {
-      if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
+      const tfObj = ALL_TFS.find(t => t.key === tfKey);
+      const tfLabel = tfObj ? tfObj.label : tfKey;
+      if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = defaultIndCfg(tfLabel);
       indAlertsConfig[tfKey][indType] = enabled;
       localStorage.setItem('ind_alerts_config_v2', JSON.stringify(indAlertsConfig));
       renderIndAlerts();
@@ -1122,7 +1148,9 @@
     }
 
     function setIndMsg(tfKey, field, val) {
-      if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = { sto: false, rsi: false, sto_ob: '', sto_os: '', rsi_ob: '', rsi_os: '' };
+      const tfObj = ALL_TFS.find(t => t.key === tfKey);
+      const tfLabel = tfObj ? tfObj.label : tfKey;
+      if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = defaultIndCfg(tfLabel);
       indAlertsConfig[tfKey][field] = val.trim();
       localStorage.setItem('ind_alerts_config_v2', JSON.stringify(indAlertsConfig));
     }
