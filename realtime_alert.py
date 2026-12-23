@@ -39,6 +39,9 @@ alerts_list = []
 indicator_alerts_config = {}
 last_ind_alert_bar_ts = {}
 
+# Cache สำหรับข่าวกล่องแดง ForexFactory
+_news_cache = {"data": [], "ts": 0}
+
 TF_MS = {
     "1min": 60000,
     "3min": 180000,
@@ -477,6 +480,33 @@ def health():
 @app.route("/price")
 def get_price():
     return jsonify({**latest_tick, "ws_status": ws_status})
+
+@app.route("/news")
+def get_red_news():
+    now = time.time()
+    if now - _news_cache["ts"] > 1800 or not _news_cache["data"]:
+        try:
+            r = requests.get(
+                "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+                timeout=10,
+                headers={"User-Agent": "Mozilla/5.0"}
+            )
+            items = r.json()
+            red_news = [
+                {
+                    "title": x.get("title"),
+                    "country": x.get("country"),
+                    "date": x.get("date"),
+                }
+                for x in items
+                if x.get("impact") == "High" and x.get("country") == "USD"
+            ]
+            _news_cache["data"] = red_news
+            _news_cache["ts"] = now
+        except Exception as e:
+            return jsonify({"error": str(e), "news": _news_cache["data"]})
+
+    return jsonify({"news": _news_cache["data"]})
 
 @app.route("/test-telegram")
 def test_telegram():
