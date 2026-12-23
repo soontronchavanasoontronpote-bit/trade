@@ -732,7 +732,7 @@
       chBox.style.top = top + 'px';
     });
 
-    // Y-Axis Drag & Free Movement
+    // Y-Axis Drag & Free Movement (ปรับช่วงหด/ขยายให้กว้างขึ้นมาก: -0.35 ถึง 0.48)
     let gapTop = 0.2, gapBottom = 0.1;
     let isDraggingY = false, dragStartY = 0, startGapTop = 0.2, startGapBottom = 0.1, lastTapTime = 0;
 
@@ -757,9 +757,9 @@
 
     dragZone.addEventListener('touchmove', (e) => {
       if (!isDraggingY || e.touches.length !== 1) return;
-      const deltaGap = (e.touches[0].clientY - dragStartY) * 0.002;
-      gapTop = Math.min(0.45, Math.max(0.0, startGapTop + deltaGap));
-      gapBottom = Math.min(0.45, Math.max(0.0, startGapBottom + deltaGap));
+      const deltaGap = (e.touches[0].clientY - dragStartY) * 0.004;
+      gapTop = Math.min(0.48, Math.max(-0.35, startGapTop + deltaGap));
+      gapBottom = Math.min(0.48, Math.max(-0.35, startGapBottom + deltaGap));
       applyGap(); e.preventDefault();
     }, { passive: false });
 
@@ -772,9 +772,9 @@
     });
     window.addEventListener('mousemove', (e) => {
       if (!isDraggingY) return;
-      const deltaGap = (e.clientY - dragStartY) * 0.002;
-      gapTop = Math.min(0.45, Math.max(0.0, startGapTop + deltaGap));
-      gapBottom = Math.min(0.45, Math.max(0.0, startGapBottom + deltaGap));
+      const deltaGap = (e.clientY - dragStartY) * 0.004;
+      gapTop = Math.min(0.48, Math.max(-0.35, startGapTop + deltaGap));
+      gapBottom = Math.min(0.48, Math.max(-0.35, startGapBottom + deltaGap));
       applyGap();
     });
     window.addEventListener('mouseup', () => { if (isDraggingY) { isDraggingY = false; dragZone.classList.remove('dragging'); } });
@@ -790,9 +790,9 @@
       if (!isPanningY || isDraggingY || isCrosshairActive || e.touches.length !== 1) return;
       const deltaY = e.touches[0].clientY - panStartY;
       if (Math.abs(deltaY) < 8) return;
-      const shift = deltaY * 0.0018;
-      gapTop = Math.min(0.85, Math.max(-0.35, panStartTop + shift));
-      gapBottom = Math.min(0.85, Math.max(-0.35, panStartBottom - shift));
+      const shift = deltaY * 0.002;
+      gapTop = Math.min(0.85, Math.max(-0.45, panStartTop + shift));
+      gapBottom = Math.min(0.85, Math.max(-0.45, panStartBottom - shift));
       applyGap();
     }, { passive: true });
     chartEl.addEventListener('touchend', () => { isPanningY = false; hideCrosshairBox(); });
