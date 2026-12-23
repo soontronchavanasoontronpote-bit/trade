@@ -321,9 +321,11 @@
       display: flex; justify-content: space-between; align-items: center;
       padding: 10px; background: #0b0e13; border: 1px solid #232832;
       border-radius: 6px; margin-bottom: 6px; font-size: 13px;
+      gap: 8px;
     }
     .alert-item.triggered { border-color: #ff3b30; opacity: 0.7; }
     .alert-msg { font-size: 11px; color: #fbbf24; margin-top: 3px; }
+    .alert-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 
     /* MT5 Checkbox Row */
     .check-row {
@@ -392,7 +394,7 @@
     }
     .tile.center { justify-content: center; }
     .tile.active { background: rgba(47,128,237,0.2); border-color: #2f80ed; color: #5ea0ff; }
-    .gear { background: none; border: none; color: #8f96a3; font-size: 13px; cursor: pointer; }
+    .gear { background: none; border: none; color: #8f96a3; font-size: 15px; cursor: pointer; padding: 4px; }
     .section-lbl { font-size: 11px; color: #7e8694; margin: 8px 0 6px; font-weight: 700; }
   </style>
 </head>
@@ -503,13 +505,9 @@
     </div>
 
     <div class="card">
-      <div class="card-title">ตั้งแจ้งเตือนราคาใหม่</div>
+      <div class="card-title">ตั้งแจ้งเตือนราคา (วิ่งผ่านราคาที่ตั้งไว้)</div>
       <div class="input-row">
-        <select class="mt5-select" id="alertCond">
-          <option value="above">≥ ทะลุขึ้น</option>
-          <option value="below">≤ หลุดลง</option>
-        </select>
-        <input type="number" step="0.01" class="mt5-input" id="alertPrice" placeholder="เช่น 3620.00" />
+        <input type="number" step="0.01" class="mt5-input" id="alertPrice" placeholder="ใส่ราคา เช่น 3620.00" />
         <button class="mt5-btn" onclick="addAlert()">เพิ่ม</button>
       </div>
       <div class="input-row" style="margin-bottom:0;">
@@ -614,6 +612,21 @@
     </div>
   </div>
 
+  <!-- Modal: แก้ไข Alert -->
+  <div class="modal-overlay" id="editAlertModal" onclick="if(event.target===this) closeModal('editAlertModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span>✏️ แก้ไขราคา Alert</span>
+        <button class="tb-btn" onclick="closeModal('editAlertModal')">✕</button>
+      </div>
+      <div class="section-lbl">ราคาเป้าหมาย (XAUUSD)</div>
+      <input type="number" step="0.01" class="mt5-input" id="editAlertPrice" style="width:100%; margin-bottom:10px;" placeholder="เช่น 3620.00" />
+      <div class="section-lbl">ข้อความแจ้งเตือนเอง (เว้นว่างได้)</div>
+      <input type="text" class="mt5-input" id="editAlertMessage" style="width:100%; margin-bottom:12px;" placeholder="เช่น ทองชนแนวต้านแล้ว" />
+      <button class="mt5-btn" style="width:100%;" onclick="saveEditedAlert()">บันทึกการแก้ไข</button>
+    </div>
+  </div>
+
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => { for (const r of regs) r.unregister(); });
@@ -628,8 +641,10 @@
     let currentTF = '5min';
     let pollTimer = null;
     let lastBar = null;
+    let lastBidPrice = null;
     let drawnIds = [];
     let activeDrawId = null;
+    let editingAlertId = null;
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
     let magnetMode = localStorage.getItem('magnet_mode') === 'strong_magnet' ? 'strong_magnet' : 'normal';
 
@@ -1309,7 +1324,7 @@
       closeModal('drawModal');
     }
 
-    // Alerts & Render Sync (รองรับ Custom Message)
+    // Alerts & Render Sync (วิ่งผ่านราคา + แก้ไขได้ + ลบเส้นออกจากกราฟทันทีเมื่อเตือนแล้ว)
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
     }
@@ -1323,6 +1338,36 @@
         o.start(); o.stop(ctx.currentTime + 0.5);
       } catch(e){}
     }
+
+    // วาดเฉพาะ Alert ที่ยังไม่เตือน; ถ้าเตือนแล้วให้ลบเส้นออกจากกราฟ
+    function drawAlertLine(a) {
+      if (!a || !a.id) return;
+      if (a.triggered) {
+        chart.removeOverlay({ id: a.id });
+        return;
+      }
+      const existing = chart.getOverlayById(a.id);
+      if (existing) {
+        chart.overrideOverlay({
+          id: a.id,
+          points: [{ value: a.price }],
+          styles: { line: { color: '#fbbf24', style: 'dashed', size: 1.5 } }
+        });
+        return;
+      }
+      chart.createOverlay({
+        name: 'priceLine',
+        id: a.id,
+        lock: true,
+        points: [{ value: a.price }],
+        styles: { line: { color: '#fbbf24', style: 'dashed', size: 1.5 } }
+      });
+    }
+
+    function syncAlertLinesOnChart() {
+      alerts.forEach(a => drawAlertLine(a));
+    }
+
     function saveRenderUrl() {
       const val = document.getElementById('renderUrl').value.trim().replace(/\/+$/, '');
       localStorage.setItem('render_alert_url', val || DEFAULT_RENDER_URL);
@@ -1339,16 +1384,40 @@
     }
     function saveAlerts() { localStorage.setItem('xau_alerts', JSON.stringify(alerts)); renderAlerts(); syncAlertsToRender(); }
     function addAlert() {
-      const cond = document.getElementById('alertCond').value;
       const priceVal = parseFloat(document.getElementById('alertPrice').value);
       const customMsg = (document.getElementById('alertMessage').value || '').trim();
       if (isNaN(priceVal) || priceVal <= 0) return;
       const id = 'alert_' + Date.now();
-      alerts.push({ id, cond, price: priceVal, message: customMsg, triggered: false });
+      const newAlert = { id, cond: 'cross', price: priceVal, message: customMsg, triggered: false };
+      alerts.push(newAlert);
       document.getElementById('alertPrice').value = '';
       document.getElementById('alertMessage').value = '';
       saveAlerts();
-      chart.createOverlay({ name: 'priceLine', id, points: [{ value: priceVal }], styles: { line: { color: '#00c805', style: 'dashed' } } });
+      drawAlertLine(newAlert);
+    }
+    function openEditAlert(id) {
+      const a = alerts.find(item => item.id === id);
+      if (!a) return;
+      editingAlertId = id;
+      document.getElementById('editAlertPrice').value = a.price;
+      document.getElementById('editAlertMessage').value = a.message || '';
+      openModal('editAlertModal');
+    }
+    function saveEditedAlert() {
+      const a = alerts.find(item => item.id === editingAlertId);
+      if (!a) { closeModal('editAlertModal'); return; }
+      const newPrice = parseFloat(document.getElementById('editAlertPrice').value);
+      if (isNaN(newPrice) || newPrice <= 0) {
+        alert('กรุณาใส่ราคาที่ถูกต้อง');
+        return;
+      }
+      a.price = newPrice;
+      a.message = (document.getElementById('editAlertMessage').value || '').trim();
+      a.triggered = false;
+      closeModal('editAlertModal');
+      editingAlertId = null;
+      saveAlerts();
+      drawAlertLine(a);
     }
     function removeAlert(id) { alerts = alerts.filter(a => a.id !== id); chart.removeOverlay({ id }); saveAlerts(); }
     function clearAllAlerts() { alerts.forEach(a => chart.removeOverlay({ id: a.id })); alerts = []; saveAlerts(); }
@@ -1360,23 +1429,34 @@
         ? '<div style="font-size:12px; color:#6c7380; text-align:center; padding:8px;">ยังไม่มีการตั้งเตือน</div>'
         : alerts.map(a => `
           <div class="alert-item ${a.triggered ? 'triggered' : ''}">
-            <div>
-              <div>${a.cond === 'above' ? '🟢 ≥' : '🔴 ≤'} <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</div>
+            <div style="min-width:0; flex:1;">
+              <div>${a.triggered ? '⚪' : '🟡'} ↔ <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</div>
               ${a.message ? `<div class="alert-msg">💬 ${escapeHtml(a.message)}</div>` : ''}
             </div>
-            <button class="gear" style="color:#ff3b30;" onclick="removeAlert('${a.id}')">✕</button>
+            <div class="alert-actions">
+              <button class="gear" style="color:#60a5fa;" onclick="openEditAlert('${a.id}')" title="แก้ไข">✏️</button>
+              <button class="gear" style="color:#ff3b30;" onclick="removeAlert('${a.id}')" title="ลบ">✕</button>
+            </div>
           </div>`).join('');
     }
-    function checkAlerts(p) {
+    function checkAlerts(prevP, curP) {
       let ch = false;
       alerts.forEach(a => {
         if (a.triggered) return;
-        if ((a.cond === 'above' && p >= a.price) || (a.cond === 'below' && p <= a.price)) {
+        const target = parseFloat(a.price);
+        let hit = false;
+        if (prevP === null || prevP === undefined) {
+          hit = Math.abs(curP - target) <= 0.01;
+        } else {
+          hit = (prevP < target && curP >= target) || (prevP > target && curP <= target) || curP === target;
+        }
+        if (hit) {
           a.triggered = true; ch = true; playAlertSound();
           if (navigator.vibrate) navigator.vibrate([300,150,300]);
+          chart.removeOverlay({ id: a.id });
           const txt = a.message && a.message.trim()
             ? a.message.trim()
-            : `🔔 XAUUSD (Exness) Alert!\nราคา${a.cond==='above'?'ทะลุขึ้น ≥ ':'หลุดลง ≤ '}${a.price.toFixed(2)}`;
+            : `🔔 XAUUSD (Exness) Alert!\nราคาวิ่งผ่าน ${target.toFixed(2)}`;
           alert(txt);
         }
       });
@@ -1475,9 +1555,11 @@
         } else {
           lastBar = null;
         }
+        syncAlertLinesOnChart();
         startPricePolling();
       } catch (e) {
         setStatus('Load Error: ' + e.message, 'error');
+        syncAlertLinesOnChart();
         startPricePolling();
       }
     }
@@ -1495,7 +1577,7 @@
         const bid = parseFloat(d.bid);
         const ask = d.ask !== null && d.ask !== undefined ? parseFloat(d.ask) : bid;
         const pe = document.getElementById('livePrice');
-        const prev = parseFloat(pe.textContent) || bid;
+        const prev = lastBidPrice !== null ? lastBidPrice : (parseFloat(pe.textContent) || bid);
         const up = bid >= prev;
 
         pe.textContent = bid.toFixed(2);
@@ -1509,7 +1591,8 @@
         qa.className = 'q-big ' + (up ? 'up' : 'down');
 
         setStatus('Exness • Live', 'online');
-        checkAlerts(bid);
+        checkAlerts(lastBidPrice, bid);
+        lastBidPrice = bid;
 
         const ms = tfToMs(currentTF);
         const ts = d.timestamp ? Number(d.timestamp) : Date.now();
