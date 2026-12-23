@@ -97,6 +97,61 @@
     .chart-wrap { position: relative; flex: 1; width: 100%; min-height: 0; background: #000000; }
     #chart { width: 100%; height: 100%; touch-action: none; }
 
+    /* วงล้อเมนูลัดสไตล์ MT5 (Radial Menu) */
+    #mt5RadialOverlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(0, 0, 0, 0.25);
+      align-items: center;
+      justify-content: center;
+    }
+    #mt5RadialOverlay.show { display: flex; }
+    .radial-ring {
+      position: relative;
+      width: 270px;
+      height: 270px;
+      border-radius: 50%;
+      background: rgba(45, 48, 54, 0.92);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .radial-hole {
+      width: 145px;
+      height: 145px;
+      border-radius: 50%;
+      background: #000000;
+      border: 1px solid rgba(255,255,255,0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #6b7280;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .r-item {
+      position: absolute;
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .r-item:active { background: rgba(255,255,255,0.16); }
+    .r-item.active { color: #60a5fa; }
+
     /* กล่องปิดทับตัวเลข 100/60/20 เดิมทางขวาสุด แล้วแสดง 80/20 (STO) และ 70/30 (RSI) แทน */
     .axis-mask {
       display: none;
@@ -329,7 +384,7 @@
   <!-- MT5 Top Toolbar -->
   <div class="mt5-topbar" id="topToolbar">
     <div class="tb-group">
-      <button class="tb-btn" id="tfBtn" onclick="openModal('tfModal')">
+      <button class="tb-btn" id="tfBtn" onclick="openRadialMenu()">
         <span class="tf-pill" id="tfLabel">M5</span>
       </button>
       <button class="tb-btn" onclick="openModal('indModal')" title="Indicators">ƒ</button>
@@ -339,7 +394,7 @@
       <button class="tb-btn" onclick="undoLastDrawing()" title="Undo Line">↩</button>
     </div>
     <div class="tb-group">
-      <button class="tb-btn" onclick="openModal('tfModal')" title="Timeframes">◷</button>
+      <button class="tb-btn" onclick="openRadialMenu()" title="MT5 Quick Wheel">◷</button>
       <button class="tb-btn" onclick="switchTab('alerts')" title="Alerts">🔔</button>
       <button class="tb-btn" onclick="loadHistory(currentTF)" title="Refresh">↻</button>
     </div>
@@ -389,6 +444,13 @@
     <!-- พื้นที่แตะลากนิ้วขึ้น-ลง บนแถบราคาเพื่อย่อ/ขยายกราฟ (Double Tap รีเซ็ต) -->
     <div id="yAxisDragZone" title="ลากขึ้น-ลงเพื่อย่อ/ขยายกราฟ • แตะ 2 ครั้งเพื่อรีเซ็ต"></div>
     <div id="chart"></div>
+  </div>
+
+  <!-- วงล้อเมนูลัดสไตล์ MT5 -->
+  <div id="mt5RadialOverlay" onclick="if(event.target===this) closeRadialMenu()">
+    <div class="radial-ring" id="radialRing">
+      <div class="radial-hole" onclick="closeRadialMenu()">✕</div>
+    </div>
   </div>
 
   <!-- หน้า 2: Quotes -->
@@ -446,6 +508,7 @@
   <div class="view-page" id="page-settings">
     <div class="card">
       <div class="card-title">การตั้งค่าระบบ</div>
+      <button class="mt5-btn ghost" onclick="openFiboSettings()">⚙️ ตั้งค่า Fibonacci Levels</button>
       <button class="mt5-btn ghost" onclick="resetYAxisScale(); switchTab('chart');">↕️ รีเซ็ตสเกลกราฟ (Auto Scale)</button>
       <button class="mt5-btn ghost" onclick="loadHistory(currentTF); switchTab('chart');">↻ โหลดกราฟใหม่</button>
       <button class="mt5-btn ghost" onclick="undoLastDrawing(); switchTab('chart');">↩️ ลบเส้นที่วาดล่าสุด</button>
@@ -473,28 +536,6 @@
     </button>
   </div>
 
-  <!-- Modal: Timeframe -->
-  <div class="modal-overlay" id="tfModal" onclick="if(event.target===this) closeModal('tfModal')">
-    <div class="modal-box">
-      <div class="modal-head">
-        <span>เลือก Timeframe</span>
-        <button class="tb-btn" onclick="closeModal('tfModal')">✕</button>
-      </div>
-      <div class="grid-5">
-        <div class="tile center" onclick="pickTF('1min','M1',this)">M1</div>
-        <div class="tile center" onclick="pickTF('3min','M3',this)">M3</div>
-        <div class="tile center active" onclick="pickTF('5min','M5',this)">M5</div>
-        <div class="tile center" onclick="pickTF('15min','M15',this)">M15</div>
-        <div class="tile center" onclick="pickTF('30min','M30',this)">M30</div>
-        <div class="tile center" onclick="pickTF('1h','H1',this)">H1</div>
-        <div class="tile center" onclick="pickTF('2h','H2',this)">H2</div>
-        <div class="tile center" onclick="pickTF('4h','H4',this)">H4</div>
-        <div class="tile center" onclick="pickTF('1day','D1',this)">D1</div>
-        <div class="tile center" onclick="pickTF('1week','W1',this)">W1</div>
-      </div>
-    </div>
-  </div>
-
   <!-- Modal: Indicators -->
   <div class="modal-overlay" id="indModal" onclick="if(event.target===this) closeModal('indModal')">
     <div class="modal-box">
@@ -510,7 +551,7 @@
     </div>
   </div>
 
-  <!-- Modal: Objects / วาดเส้น -->
+  <!-- Modal: Objects / วาดเส้น + ตั้งค่า Fibonacci -->
   <div class="modal-overlay" id="drawModal" onclick="if(event.target===this) closeModal('drawModal')">
     <div class="modal-box">
       <div class="modal-head">
@@ -523,9 +564,13 @@
         <div class="tile center" onclick="startDraw('verticalStraightLine', 'Vertical')">│ Vertical</div>
         <div class="tile center" onclick="startDraw('rayLine', 'Ray')">↗ Ray</div>
         <div class="tile center" onclick="startDraw('parallelStraightLine', 'Channel')">⫽ Channel</div>
-        <div class="tile center" onclick="startDraw('fibonacciLine', 'Fibonacci')">☰ Fibonacci</div>
+        <div class="tile" onclick="startDraw('customFibo', 'Fibonacci')">
+          <span>☰ Fibo</span>
+          <button class="gear" onclick="event.stopPropagation(); openFiboSettings();">⚙</button>
+        </div>
       </div>
-      <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="mt5-btn ghost" style="margin-top:10px;" onclick="openFiboSettings()">⚙️ ตั้งค่าระดับ Fibonacci Levels</button>
+      <div style="display:flex; gap:8px; margin-top:4px;">
         <button class="mt5-btn ghost" style="margin:0;" onclick="undoLastDrawing(); closeModal('drawModal');">↩ ลบเส้นล่าสุด</button>
         <button class="mt5-btn danger" style="margin:0;" onclick="clearAllDrawings()">🗑 ลบทั้งหมด</button>
       </div>
@@ -551,10 +596,13 @@
     let alerts = JSON.parse(localStorage.getItem('xau_alerts') || '[]');
     let magnetMode = localStorage.getItem('magnet_mode') === 'strong_magnet' ? 'strong_magnet' : 'normal';
 
+    // ค่า Fibonacci Levels แบบกำหนดเอง
+    const DEFAULT_FIBO_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+    let fiboLevels = JSON.parse(localStorage.getItem('custom_fibo_levels') || 'null') || [...DEFAULT_FIBO_LEVELS];
+
     let latestStoData = [];
     let latestRsiData = [];
 
-    // ระบบล็อกหน้าจอกราฟ: ล็อกเฉพาะตอนกำลังใช้เครื่องมือจริงเท่านั้น (ไม่ล็อกแค่เพราะเปิด Magnet ทิ้งไว้)
     let isCrosshairActive = false;
     let isDrawingActive = false;
     let isModalOpen = false;
@@ -605,6 +653,62 @@
       }
     }
 
+    // สร้างวงล้อเมนูลัดสไตล์ MT5
+    const RADIAL_ITEMS = [
+      { label: 'M1', tf: '1min', angle: -135 },
+      { label: 'M3', tf: '3min', angle: -108 },
+      { label: 'M5', tf: '5min', angle: -81 },
+      { label: 'M15', tf: '15min', angle: -54 },
+      { label: 'M30', tf: '30min', angle: -27 },
+      { label: 'H1', tf: '1h', angle: 0 },
+      { label: 'H2', tf: '2h', angle: 27 },
+      { label: 'H4', tf: '4h', angle: 54 },
+      { label: 'D1', tf: '1day', angle: 81 },
+      { label: 'ƒ', action: () => { closeRadialMenu(); openModal('indModal'); }, angle: 120 },
+      { label: '△', action: () => { closeRadialMenu(); openModal('drawModal'); }, angle: 150 },
+      { label: '🧲', action: () => { toggleMagnet(); closeRadialMenu(); }, angle: 180 },
+      { label: '🔒', action: () => { toggleManualLock(); closeRadialMenu(); }, angle: -165 }
+    ];
+
+    function buildRadialMenu() {
+      const ring = document.getElementById('radialRing');
+      ring.querySelectorAll('.r-item').forEach(el => el.remove());
+      const radius = 104;
+      RADIAL_ITEMS.forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = 'r-item' + (item.tf && item.tf === currentTF ? ' active' : '');
+        btn.textContent = item.label;
+        const rad = (item.angle * Math.PI) / 180;
+        const x = Math.cos(rad) * radius;
+        const y = Math.sin(rad) * radius;
+        btn.style.left = `calc(50% + ${x}px - 22px)`;
+        btn.style.top = `calc(50% + ${y}px - 22px)`;
+        btn.onclick = () => {
+          if (item.tf) {
+            pickTF(item.tf, item.label);
+            closeRadialMenu();
+          } else if (item.action) {
+            item.action();
+          }
+        };
+        ring.appendChild(btn);
+      });
+    }
+
+    function openRadialMenu() {
+      hideCrosshairBox();
+      buildRadialMenu();
+      isModalOpen = true;
+      syncChartLock();
+      document.getElementById('mt5RadialOverlay').classList.add('show');
+    }
+
+    function closeRadialMenu() {
+      document.getElementById('mt5RadialOverlay').classList.remove('show');
+      isModalOpen = false;
+      syncChartLock();
+    }
+
     // ฟังก์ชันอัปเดตตำแหน่งกล่องบังตัวเลข 100/60/20 และวาง 80/20 กับ 70/30 ให้ตรงเส้นประ
     function updateAxisMask(maskId, topLblId, botLblId, bounding, yAxis, topVal, botVal) {
       const mask = document.getElementById(maskId);
@@ -635,6 +739,62 @@
         ctx.stroke();
         ctx.restore();
       });
+    }
+
+    // ลงทะเบียน Custom Fibonacci Retracement ที่แก้ไข Levels ได้เอง
+    klinecharts.registerOverlay({
+      name: 'customFibo',
+      totalStep: 3,
+      needDefaultPointFigure: true,
+      needDefaultXAxisFigure: true,
+      needDefaultYAxisFigure: true,
+      createPointFigures: ({ coordinates, overlay, bounding }) => {
+        const points = overlay.points || [];
+        if (coordinates.length < 2 || points.length < 2) return [];
+        const p1 = points[0], p2 = points[1];
+        const y1 = coordinates[0].y, y2 = coordinates[1].y;
+        const valDiff = p1.value - p2.value;
+        const yDiff = y1 - y2;
+        const startX = Math.min(coordinates[0].x, coordinates[1].x);
+        const endX = bounding.width;
+
+        const lines = [];
+        const texts = [];
+        fiboLevels.forEach(lvl => {
+          const y = y2 + yDiff * lvl;
+          const price = (p2.value + valDiff * lvl).toFixed(2);
+          lines.push({ coordinates: [{ x: startX, y }, { x: endX, y }] });
+          texts.push({
+            x: endX - 6,
+            y: y - 3,
+            text: `${(lvl * 100).toFixed(1)}% (${price})`,
+            align: 'right',
+            baseline: 'bottom'
+          });
+        });
+
+        return [
+          { type: 'line', attrs: lines, styles: { color: '#fbbf24', size: 1.2, style: 'dashed' } },
+          { type: 'text', attrs: texts, styles: { color: '#fbbf24', size: 11, backgroundColor: 'rgba(0,0,0,0.65)' } }
+        ];
+      }
+    });
+
+    function openFiboSettings() {
+      const cur = fiboLevels.join(', ');
+      const inp = prompt('ตั้งค่าระดับ Fibonacci Levels (คั่นด้วยลูกน้ำ):\nเช่น 0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618', cur);
+      if (inp === null) return;
+      const parsed = inp.split(',')
+        .map(v => parseFloat(v.trim()))
+        .filter(n => !isNaN(n))
+        .sort((a, b) => a - b);
+      if (parsed.length < 2) {
+        alert('กรุณาใส่อย่างน้อย 2 ระดับ เช่น 0, 0.5, 0.618, 1');
+        return;
+      }
+      fiboLevels = parsed;
+      localStorage.setItem('custom_fibo_levels', JSON.stringify(fiboLevels));
+      alert('บันทึก Fibonacci Levels เรียบร้อยแล้ว');
     }
 
     const chart = klinecharts.init('chart', {
@@ -918,7 +1078,7 @@
       if (tab === 'chart') setTimeout(() => chart.resize(), 50);
     }
 
-    // Magnet Mode (เหมือน TradingView) — เปิดทิ้งไว้ได้โดยไม่ล็อกกราฟ
+    // Magnet Mode
     function updateMagnetUI() {
       const btn = document.getElementById('magnetBtn');
       if (!btn) return;
@@ -1111,16 +1271,13 @@
       isModalOpen = false;
       syncChartLock();
     }
-    function pickTF(tf, label, el) {
+    function pickTF(tf, label) {
       hideCrosshairBox();
-      document.querySelectorAll('#tfModal .tile').forEach(t => t.classList.remove('active'));
-      el.classList.add('active');
       document.getElementById('tfLabel').textContent = label;
       document.getElementById('chartTfTitle').textContent = label;
       currentTF = tf;
       resetYAxisScale();
       updateCandleCountdown();
-      closeModal('tfModal');
       loadHistory(tf);
     }
 
