@@ -1247,7 +1247,17 @@
       document.getElementById('page-settings').classList.toggle('active', tab === 'settings');
       document.querySelectorAll('.bnav-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('nav-' + tab).classList.add('active');
-      if (tab === 'chart') setTimeout(() => chart.resize(), 50);
+      if (tab === 'chart') {
+        setTimeout(() => {
+          chart.resize();
+          const stoId = activeSubInds.get('STO');
+          const rsiId = activeSubInds.get('RSI');
+          if (stoId) chart.setPaneOptions({ id: stoId, height: stoPaneHeight, minHeight: 24, dragEnabled: !stoPaneLocked });
+          if (rsiId) chart.setPaneOptions({ id: rsiId, height: rsiPaneHeight, minHeight: 24, dragEnabled: !rsiPaneLocked });
+          updatePaneLockUI('STO');
+          updatePaneLockUI('RSI');
+        }, 60);
+      }
     }
 
     function updateMagnetUI() { const btn = document.getElementById('magnetBtn'); if (btn) btn.classList.toggle('active', magnetMode === 'strong_magnet'); }
