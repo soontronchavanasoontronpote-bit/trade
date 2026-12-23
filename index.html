@@ -607,6 +607,7 @@
     let isDrawingActive = false;
     let isModalOpen = false;
     let isManualLocked = false;
+    let isCrosshairEnabled = false; // เปิด Crosshair เฉพาะตอนกดค้างบนกราฟเท่านั้น
 
     const MAIN_INDICATORS = ['MA', 'EMA', 'SMA', 'BBI', 'BOLL', 'SAR'];
     const SUB_INDICATORS = ['VOL', 'MACD', 'STO', 'RSI', 'KDJ', 'CCI', 'DMI', 'WR', 'OBV', 'AO', 'BIAS', 'ROC'];
@@ -645,12 +646,26 @@
       syncChartLock();
     }
 
-    function hideCrosshairBox() {
-      chBox.style.display = 'none';
-      if (isCrosshairActive) {
-        isCrosshairActive = false;
-        syncChartLock();
+    function setCrosshairVisible(show) {
+      isCrosshairEnabled = show;
+      chart.setStyles({
+        crosshair: {
+          show: show,
+          horizontal: { show: show, line: { show: show, color: '#6b7280' }, text: { show: show, backgroundColor: '#2f80ed', color: '#fff' } },
+          vertical: { show: show, line: { show: show, color: '#6b7280' }, text: { show: show, backgroundColor: '#2f80ed', color: '#fff' } }
+        }
+      });
+      if (!show) {
+        chBox.style.display = 'none';
+        if (isCrosshairActive) {
+          isCrosshairActive = false;
+          syncChartLock();
+        }
       }
+    }
+
+    function hideCrosshairBox() {
+      setCrosshairVisible(false);
     }
 
     // สร้างวงล้อเมนูลัดสไตล์ MT5
@@ -839,8 +854,9 @@
         xAxis: { axisLine: { color: '#262c36' }, tickText: { color: '#7f8694' } },
         yAxis: { axisLine: { color: '#262c36' }, tickText: { color: '#7f8694' } },
         crosshair: {
-          horizontal: { line: { color: '#6b7280' }, text: { backgroundColor: '#2f80ed', color: '#fff' } },
-          vertical: { line: { color: '#6b7280' }, text: { backgroundColor: '#2f80ed', color: '#fff' } }
+          show: false,
+          horizontal: { show: false, line: { show: false, color: '#6b7280' }, text: { show: false, backgroundColor: '#2f80ed', color: '#fff' } },
+          vertical: { show: false, line: { show: false, color: '#6b7280' }, text: { show: false, backgroundColor: '#2f80ed', color: '#fff' } }
         },
         separator: {
           size: 2,
@@ -939,15 +955,11 @@
     });
 
     chart.subscribeAction('onCrosshairChange', (data) => {
+      if (!isCrosshairEnabled) return;
       if (!data || !data.paneId || data.dataIndex === undefined || !data.kLineData || data.x === undefined || data.y === undefined) {
-        hideCrosshairBox();
+        chBox.style.display = 'none';
         return;
       }
-      if (!isCrosshairActive) {
-        isCrosshairActive = true;
-        syncChartLock();
-      }
-
       const idx = data.dataIndex;
       const sto = latestStoData[idx];
       const rsi = latestRsiData[idx];
@@ -1022,25 +1034,98 @@
     });
     window.addEventListener('mouseup', () => { if (isDraggingY) { isDraggingY = false; dragZone.classList.remove('dragging'); } });
 
+    // ระบบสัมผัสบนกราฟสไตล์ MT5:
+    // - จิ้ม 1 ครั้ง (Tap) = เปิดวงล้อเมนูลัด
+    // - กดค้าง ~400ms (Long Press) = เปิด Crosshair และล็อกกราฟ
+    let longPressTimer = null;
+    let touchStartX = 0, touchStartY = 0;
+    let touchStartTime = 0;
+    let touchMoved = false;
+    let longPressTriggered = false;
     let isPanningY = false, panStartY = 0, panStartTop = 0.2, panStartBottom = 0.1;
     const chartEl = document.getElementById('chart');
 
     chartEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1 || isChartLocked()) return;
-      isPanningY = true; panStartY = e.touches[0].clientY; panStartTop = gapTop; panStartBottom = gapBottom;
+      if (e.touches.length !== 1) {
+        clearTimeout(longPressTimer);
+        return;
+      }
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+      touchStartTime = Date.now();
+      touchMoved = false;
+      longPressTriggered = false;
+
+      if (isDrawingActive || isModalOpen) return;
+
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        if (!touchMoved && !isDrawingActive && !isModalOpen) {
+          longPressTriggered = true;
+          isCrosshairActive = true;
+          setCrosshairVisible(true);
+          syncChartLock();
+          if (navigator.vibrate) navigator.vibrate(25);
+        }
+      }, 400);
+
+      if (!isChartLocked()) {
+        isPanningY = true;
+        panStartY = t.clientY;
+        panStartTop = gapTop;
+        panStartBottom = gapBottom;
+      }
     }, { passive: true });
+
     chartEl.addEventListener('touchmove', (e) => {
-      if (!isPanningY || isDraggingY || isChartLocked() || e.touches.length !== 1) return;
-      const deltaY = e.touches[0].clientY - panStartY;
+      if (e.touches.length !== 1) {
+        clearTimeout(longPressTimer);
+        return;
+      }
+      const t = e.touches[0];
+      const dx = Math.abs(t.clientX - touchStartX);
+      const dy = Math.abs(t.clientY - touchStartY);
+      if (dx > 8 || dy > 8) {
+        touchMoved = true;
+        if (!longPressTriggered) clearTimeout(longPressTimer);
+      }
+
+      if (!isPanningY || isDraggingY || isChartLocked()) return;
+      const deltaY = t.clientY - panStartY;
       if (Math.abs(deltaY) < 8) return;
       const shift = deltaY * 0.002;
       gapTop = Math.min(0.85, Math.max(-0.45, panStartTop + shift));
       gapBottom = Math.min(0.85, Math.max(-0.45, panStartBottom - shift));
       applyGap();
     }, { passive: true });
-    chartEl.addEventListener('touchend', () => { isPanningY = false; hideCrosshairBox(); });
-    chartEl.addEventListener('touchcancel', () => { isPanningY = false; hideCrosshairBox(); });
-    chartEl.addEventListener('mouseleave', hideCrosshairBox);
+
+    chartEl.addEventListener('touchend', () => {
+      clearTimeout(longPressTimer);
+      isPanningY = false;
+
+      const elapsed = Date.now() - touchStartTime;
+      if (longPressTriggered || isCrosshairEnabled) {
+        // ปล่อยนิ้วหลังจากกดค้าง Crosshair → ปิด Crosshair และปลดล็อกกราฟ
+        setCrosshairVisible(false);
+        return;
+      }
+
+      // ถ้าเป็น Tap สั้นๆ (ไม่ลาก ไม่ได้กำลังวาดเส้น) → เปิดวงล้อ MT5
+      if (!touchMoved && elapsed < 350 && !isDrawingActive && !isModalOpen && !isManualLocked) {
+        openRadialMenu();
+      }
+    });
+
+    chartEl.addEventListener('touchcancel', () => {
+      clearTimeout(longPressTimer);
+      isPanningY = false;
+      setCrosshairVisible(false);
+    });
+
+    chartEl.addEventListener('mouseleave', () => {
+      setCrosshairVisible(false);
+    });
 
     // เปิดใช้งาน STO และ RSI
     activeSubInds.set('STO', chart.createIndicator(
