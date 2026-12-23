@@ -62,7 +62,7 @@
       background: #1c222d;
     }
     .live-dot {
-      width: 7px; height: 7px; border-radius: 50%; background: #787b86; margin-right: 4px;
+      width: 7px; height: 7px; border-radius: 50%; background: #787b86; margin-right: 4px; display: inline-block;
     }
     .live-dot.online { background: #00c805; box-shadow: 0 0 6px #00c805; }
     .live-dot.error { background: #ff3b30; }
@@ -226,7 +226,16 @@
       color: #8f96a3;
       text-shadow: 0 1px 2px #000;
     }
-    .mt5-sym-title { font-size: 13px; font-weight: 700; color: #e6e9ef; display: flex; align-items: center; }
+    .mt5-sym-title { font-size: 13px; font-weight: 700; color: #e6e9ef; display: flex; align-items: center; gap: 2px; }
+    .alert-status-inline {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #e6e9ef;
+      text-transform: uppercase;
+    }
     .mt5-ohlc { font-family: monospace; font-size: 10px; color: #9ea6b5; }
     .mt5-price-wrap {
       position: absolute;
@@ -498,6 +507,10 @@
       <div class="mt5-sym-title">
         <span class="live-dot" id="liveDot"></span>
         <span>XAUUSD, <span id="chartTfTitle">M5</span></span>
+        <span class="alert-status-inline">
+          <span class="live-dot" id="alertDot"></span>
+          <span>ALERT</span>
+        </span>
       </div>
       <div id="statusText" style="font-size:10px; color:#7f8694;">Connecting Exness...</div>
       <div class="mt5-ohlc" id="ohlcText">O: --- H: --- L: --- C: ---</div>
@@ -582,7 +595,7 @@
       <button class="mt5-btn danger" onclick="clearAllAlerts()" style="margin-top:8px;">ลบ Alert ทั้งหมด</button>
     </div>
 
-    <!-- กลุ่ม 2: STO & RSI Alert แบบ Dropdown แยกต่างหาก -->
+    <!-- กลุ่ม 2: STO & RSI Alert แบบ Dropdown (Auto-Sync ไม่มีปุ่มบันทึก) -->
     <div class="card">
       <div class="dropdown-header" onclick="toggleIndDropdown()">
         <div class="card-title" style="margin-bottom:0;">STO (80/20) & RSI (70/30) Alert • รอปิดแท่ง</div>
@@ -590,7 +603,6 @@
       </div>
       <div class="dropdown-body" id="indDropdownBody">
         <div id="indAlertList"></div>
-        <button class="mt5-btn" style="width:100%; margin-top:4px;" onclick="syncIndAlertsToRender()">บันทึกและซิงก์ STO / RSI Alert</button>
         <div id="indSyncStatus" style="font-size:11px; color:#8f96a3; margin-top:6px;"></div>
       </div>
     </div>
@@ -757,6 +769,7 @@
 
     let currentTF = '5min';
     let pollTimer = null;
+    let indSyncTimer = null;
     let lastBar = null;
     let lastBidPrice = null;
     let drawnIds = [];
@@ -790,6 +803,11 @@
 
     function tfToMs(tf) {
       return {'1min':60000,'3min':180000,'5min':300000,'15min':900000,'30min':1800000,'1h':3600000,'2h':7200000,'4h':14400000,'1day':86400000,'1week':604800000}[tf] || 300000;
+    }
+
+    function setAlertDot(cls) {
+      const dot = document.getElementById('alertDot');
+      if (dot) dot.className = 'live-dot ' + cls;
     }
 
     const chBox = document.getElementById('mt5CrosshairBox');
@@ -1091,7 +1109,7 @@
     function undoLastDrawing() { if (drawnIds.length) chart.removeOverlay({ id: drawnIds.pop() }); finishActiveDraw(); }
     function clearAllDrawings() { drawnIds.forEach(id => chart.removeOverlay({ id })); drawnIds = []; finishActiveDraw(); closeModal('drawModal'); }
 
-    // ---------- STO / RSI Alert แบบ Dropdown ----------
+    // ---------- STO / RSI Alert แบบ Dropdown (Auto-Sync) ----------
     function toggleIndDropdown() {
       const body = document.getElementById('indDropdownBody');
       const arrow = document.getElementById('indDropdownArrow');
@@ -1153,6 +1171,8 @@
       if (!indAlertsConfig[tfKey]) indAlertsConfig[tfKey] = defaultIndCfg(tfLabel);
       indAlertsConfig[tfKey][field] = val.trim();
       localStorage.setItem('ind_alerts_config_v2', JSON.stringify(indAlertsConfig));
+      if (indSyncTimer) clearTimeout(indSyncTimer);
+      indSyncTimer = setTimeout(syncIndAlertsToRender, 500);
     }
 
     async function syncIndAlertsToRender() {
@@ -1164,18 +1184,16 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(indAlertsConfig)
         });
-        if (r.ok && el) {
-          el.style.color = '#00c805';
-          el.textContent = '✅ บันทึกและซิงก์ STO/RSI Alert ขึ้น Render แล้ว';
-        } else if (el) {
-          el.style.color = '#ff3b30';
-          el.textContent = '❌ ซิงก์ไม่สำเร็จ';
+        if (r.ok) {
+          setAlertDot('online');
+          if (el) { el.style.color = '#00c805'; el.textContent = '✅ ซิงก์อัตโนมัติขึ้น Render แล้ว'; }
+        } else {
+          setAlertDot('error');
+          if (el) { el.style.color = '#ff3b30'; el.textContent = '❌ ซิงก์ไม่สำเร็จ'; }
         }
       } catch (e) {
-        if (el) {
-          el.style.color = '#ff3b30';
-          el.textContent = '❌ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้';
-        }
+        setAlertDot('error');
+        if (el) { el.style.color = '#ff3b30'; el.textContent = '❌ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'; }
       }
     }
 
@@ -1207,9 +1225,17 @@
       const base = getRenderUrl(), el = document.getElementById('syncStatus');
       try {
         const r = await fetch(`${base}/alerts`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(alerts) });
-        if (r.ok && el) { el.style.color = '#00c805'; el.textContent = '✅ ซิงก์เข้า Telegram 24 ชม. เรียบร้อย'; }
-        else if (el) { el.style.color = '#ff3b30'; el.textContent = '❌ เซิร์ฟเวอร์ตอบกลับผิดพลาด'; }
-      } catch(e) { if (el) { el.style.color = '#ff3b30'; el.textContent = '❌ ซิงก์ไม่สำเร็จ'; } }
+        if (r.ok) {
+          setAlertDot('online');
+          if (el) { el.style.color = '#00c805'; el.textContent = '✅ ซิงก์เข้า Telegram 24 ชม. เรียบร้อย'; }
+        } else {
+          setAlertDot('error');
+          if (el) { el.style.color = '#ff3b30'; el.textContent = '❌ เซิร์ฟเวอร์ตอบกลับผิดพลาด'; }
+        }
+      } catch(e) {
+        setAlertDot('error');
+        if (el) { el.style.color = '#ff3b30'; el.textContent = '❌ ซิงก์ไม่สำเร็จ'; }
+      }
     }
     function saveAlerts() { localStorage.setItem('xau_alerts', JSON.stringify(alerts)); renderAlerts(); syncAlertsToRender(); }
     function addAlert() {
