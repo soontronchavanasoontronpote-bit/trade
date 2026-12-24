@@ -1669,7 +1669,7 @@
 
     updateMagnetUI(); syncChartLock(); renderIndMenus();
     document.getElementById('renderUrl').value = getRenderUrl();
-    renderAlerts(); renderIndAlerts(); syncIndAlertsToRender(); loadHistory(currentTF);
+    renderAlerts(); syncAlertsToRender(); renderIndAlerts(); syncIndAlertsToRender(); loadHistory(currentTF);
     loadNextRedNews();
     setInterval(renderRedNews, 10000);
     setInterval(loadNextRedNews, 15 * 60 * 1000);
