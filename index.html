@@ -65,7 +65,7 @@
       width: 7px; height: 7px; border-radius: 50%; background: #787b86; margin-right: 4px; display: inline-block;
     }
     .live-dot.online { background: #00c805; box-shadow: 0 0 6px #00c805; }
-    .live-dot.error { background: #ff3b30; }
+    .live-dot.error { background: #ff3b30; box-shadow: 0 0 6px #ff3b30; }
 
     /* แถบช่วยวาดเส้นสไตล์ MT5 */
     #drawBanner {
@@ -714,7 +714,10 @@
 
     <div class="card">
       <div class="dropdown-header" onclick="toggleIndDropdown()">
-        <div class="card-title" style="margin-bottom:0;">STO (80/20) & RSI (70/30) Alert • รอปิดแท่ง</div>
+        <div class="card-title" style="margin-bottom:0; display:flex; align-items:center; gap:6px;">
+          <span class="live-dot" id="indHeaderDot" style="margin-right:0;"></span>
+          <span>STO (80/20) & RSI (70/30) Alert • รอปิดแท่ง</span>
+        </div>
         <span class="dropdown-arrow" id="indDropdownArrow">▼</span>
       </div>
       <div class="ind-master-bar">
@@ -900,11 +903,20 @@
       const mRsi = document.getElementById('masterRsiCheck');
       if (mSto) mSto.checked = !!indMaster.sto;
       if (mRsi) mRsi.checked = !!indMaster.rsi;
+      updateIndHeaderDot();
+    }
+
+    function updateIndHeaderDot() {
+      const dot = document.getElementById('indHeaderDot');
+      if (!dot) return;
+      const isAnyOn = !!indMaster.sto || !!indMaster.rsi;
+      dot.className = 'live-dot ' + (isAnyOn ? 'online' : 'error');
     }
 
     function toggleMasterInd(indType, enabled) {
-      indMaster[indType] = enabled;
+      indMaster[indType] = !!enabled;
       localStorage.setItem('ind_master_enabled', JSON.stringify(indMaster));
+      updateIndHeaderDot();
       syncIndAlertsToRender();
     }
 
@@ -1463,7 +1475,13 @@
         });
         if (r.ok) {
           setAlertDot('online');
-          if (el) { el.style.color = '#00c805'; el.textContent = '✅ ซิงก์อัตโนมัติขึ้น Render แล้ว'; }
+          updateIndHeaderDot();
+          if (el) {
+            const stoTxt = indMaster.sto ? 'ON' : 'OFF';
+            const rsiTxt = indMaster.rsi ? 'ON' : 'OFF';
+            el.style.color = '#00c805';
+            el.textContent = `✅ ซิงก์แล้ว (STO: ${stoTxt} | RSI: ${rsiTxt})`;
+          }
         } else {
           setAlertDot('error');
           if (el) { el.style.color = '#ff3b30'; el.textContent = '❌ ซิงก์ไม่สำเร็จ'; }
