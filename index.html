@@ -1506,8 +1506,8 @@
       if (!a || !a.id) return;
       if (a.triggered) { chart.removeOverlay({ id: a.id }); return; }
       const existing = chart.getOverlayById(a.id);
-      if (existing) { chart.overrideOverlay({ id: a.id, points: [{ value: a.price }], styles: { line: { color: '#fbbf24', style: 'dashed', size: 1.5 } } }); return; }
-      chart.createOverlay({ name: 'priceLine', id: a.id, lock: true, points: [{ value: a.price }], styles: { line: { color: '#fbbf24', style: 'dashed', size: 1.5 } } });
+      if (existing) { chart.overrideOverlay({ id: a.id, points: [{ value: a.price }], styles: { line: { color: '#00c805', style: 'dashed', size: 1.5 } } }); return; }
+      chart.createOverlay({ name: 'priceLine', id: a.id, lock: true, points: [{ value: a.price }], styles: { line: { color: '#00c805', style: 'dashed', size: 1.5 } } });
     }
     function syncAlertLinesOnChart() { alerts.forEach(a => drawAlertLine(a)); }
 
@@ -1568,7 +1568,7 @@
         : alerts.map(a => `
           <div class="alert-item ${a.triggered ? 'triggered' : ''}">
             <div style="min-width:0; flex:1;">
-              <div>${a.triggered ? '⚪' : '🟡'} ↔ <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</div>
+              <div>${a.triggered ? '🔴' : '🟢'} ↔ <b>${a.price.toFixed(2)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</div>
               ${a.message ? `<div class="alert-msg">💬 ${escapeHtml(a.message)}</div>` : ''}
             </div>
             <div class="alert-actions">
