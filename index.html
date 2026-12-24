@@ -432,6 +432,28 @@
       color: #9ea6b5;
       transition: transform 0.2s ease;
     }
+    .ind-master-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #232832;
+    }
+    .ind-master-lbl {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e6e9ef;
+      cursor: pointer;
+    }
+    .ind-master-lbl input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: #2f80ed;
+    }
     .dropdown-body {
       display: none;
       margin-top: 10px;
@@ -695,6 +717,16 @@
         <div class="card-title" style="margin-bottom:0;">STO (80/20) & RSI (70/30) Alert • รอปิดแท่ง</div>
         <span class="dropdown-arrow" id="indDropdownArrow">▼</span>
       </div>
+      <div class="ind-master-bar">
+        <label class="ind-master-lbl">
+          <input type="checkbox" id="masterStoCheck" onchange="toggleMasterInd('sto', this.checked)" />
+          <span>เปิด STO ที่บันทึกไว้</span>
+        </label>
+        <label class="ind-master-lbl">
+          <input type="checkbox" id="masterRsiCheck" onchange="toggleMasterInd('rsi', this.checked)" />
+          <span>เปิด RSI ที่บันทึกไว้</span>
+        </label>
+      </div>
       <div class="dropdown-body" id="indDropdownBody">
         <div id="indAlertList"></div>
         <div id="indSyncStatus" style="font-size:11px; color:#8f96a3; margin-top:6px;"></div>
@@ -860,6 +892,21 @@
       }
     });
     localStorage.setItem('ind_alerts_config_v2', JSON.stringify(indAlertsConfig));
+
+    let indMaster = JSON.parse(localStorage.getItem('ind_master_enabled') || 'null') || { sto: true, rsi: true };
+
+    function updateMasterChecksUI() {
+      const mSto = document.getElementById('masterStoCheck');
+      const mRsi = document.getElementById('masterRsiCheck');
+      if (mSto) mSto.checked = !!indMaster.sto;
+      if (mRsi) mRsi.checked = !!indMaster.rsi;
+    }
+
+    function toggleMasterInd(indType, enabled) {
+      indMaster[indType] = enabled;
+      localStorage.setItem('ind_master_enabled', JSON.stringify(indMaster));
+      syncIndAlertsToRender();
+    }
 
     let currentTF = '5min';
     let pollTimer = null;
@@ -1399,11 +1446,20 @@
     async function syncIndAlertsToRender() {
       const base = getRenderUrl();
       const el = document.getElementById('indSyncStatus');
+      const payload = {};
+      Object.keys(indAlertsConfig).forEach(tfKey => {
+        const c = indAlertsConfig[tfKey];
+        payload[tfKey] = {
+          ...c,
+          sto: indMaster.sto ? !!c.sto : false,
+          rsi: indMaster.rsi ? !!c.rsi : false
+        };
+      });
       try {
         const r = await fetch(`${base}/indicator-alerts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(indAlertsConfig)
+          body: JSON.stringify(payload)
         });
         if (r.ok) {
           setAlertDot('online');
@@ -1669,6 +1725,7 @@
 
     updateMagnetUI(); syncChartLock(); renderIndMenus();
     document.getElementById('renderUrl').value = getRenderUrl();
+    updateMasterChecksUI();
     renderAlerts(); syncAlertsToRender(); renderIndAlerts(); syncIndAlertsToRender(); loadHistory(currentTF);
     loadNextRedNews();
     setInterval(renderRedNews, 10000);
