@@ -497,6 +497,7 @@
       lastBidPrice = null;
       lastBar = null;
       loadHistory(sym, currentTF);
+      setTimeout(applySavedPaneHeights, 100);
       syncAlertsToRender(sym);
       syncIndAlertsToRender(sym);
       switchTab('chart');
@@ -557,8 +558,11 @@
     const savedParams = JSON.parse(localStorage.getItem('ind_params') || '{}');
     const DEFAULT_PARAMS = { MA:[5,10,30,60], EMA:[6,12,20], SMA:[12,2], BBI:[3,6,12,24], BOLL:[20,2], SAR:[2,2,20], MACD:[12,26,9], STO:[9,3,3], KDJ:[9,3,3], RSI:[14], VOL:[5,10,20] };
     const getIndParams = (n) => savedParams[n] || DEFAULT_PARAMS[n] || null;
-    let stoPaneHeight = Number(localStorage.getItem('sto_pane_h')) || 95, rsiPaneHeight = Number(localStorage.getItem('rsi_pane_h')) || 95;
+    let stoPaneHeight = Math.max(85, Number(localStorage.getItem('sto_pane_h')) || 95);
+    let rsiPaneHeight = Math.max(85, Number(localStorage.getItem('rsi_pane_h')) || 95);
     let stoPaneLocked = localStorage.getItem('sto_pane_locked') === 'true', rsiPaneLocked = localStorage.getItem('rsi_pane_locked') === 'true';
+    localStorage.setItem('sto_pane_h', String(stoPaneHeight));
+    localStorage.setItem('rsi_pane_h', String(rsiPaneHeight));
 
     function updatePaneLockUI(indName) {
       const locked = indName === 'STO' ? stoPaneLocked : rsiPaneLocked;
@@ -572,6 +576,18 @@
       if (indName === 'STO') { stoPaneLocked = !stoPaneLocked; localStorage.setItem('sto_pane_locked', String(stoPaneLocked)); if (paneId) chart.setPaneOptions({ id: paneId, height: stoPaneHeight, dragEnabled: !stoPaneLocked }); }
       else { rsiPaneLocked = !rsiPaneLocked; localStorage.setItem('rsi_pane_locked', String(rsiPaneLocked)); if (paneId) chart.setPaneOptions({ id: paneId, height: rsiPaneHeight, dragEnabled: !rsiPaneLocked }); }
       updatePaneLockUI(indName);
+    }
+    function applySavedPaneHeights() {
+      const stoId = activeSubInds.get('STO');
+      const rsiId = activeSubInds.get('RSI');
+      if (stoId) {
+        chart.setPaneOptions({ id: stoId, height: stoPaneHeight, minHeight: 24, dragEnabled: !stoPaneLocked });
+      }
+      if (rsiId) {
+        chart.setPaneOptions({ id: rsiId, height: rsiPaneHeight, minHeight: 24, dragEnabled: !rsiPaneLocked });
+      }
+      updatePaneLockUI('STO');
+      updatePaneLockUI('RSI');
     }
 
     function tfToMs(tf) { return {'1min':60000,'3min':180000,'5min':300000,'15min':900000,'30min':1800000,'1h':3600000,'2h':7200000,'4h':14400000,'1day':86400000,'1week':604800000}[tf] || 300000; }
@@ -695,7 +711,7 @@
       const el = document.getElementById(handleId); if (!el) return;
       let dragging = false, startY = 0, startH = 95;
       el.addEventListener('touchstart', (e) => { if ((indName === 'STO' && stoPaneLocked) || (indName === 'RSI' && rsiPaneLocked)) return; dragging = true; startY = e.touches[0].clientY; startH = indName === 'STO' ? stoPaneHeight : rsiPaneHeight; e.preventDefault(); }, { passive: false });
-      el.addEventListener('touchmove', (e) => { if (!dragging) return; const paneId = activeSubInds.get(indName); if (!paneId) return; const newH = Math.max(24, Math.min(300, Math.round(startH + (startY - e.touches[0].clientY)))); if (indName === 'STO') stoPaneHeight = newH; else rsiPaneHeight = newH; localStorage.setItem(storageKey, String(newH)); chart.setPaneOptions({ id: paneId, height: newH }); e.preventDefault(); }, { passive: false });
+      el.addEventListener('touchmove', (e) => { if (!dragging) return; const paneId = activeSubInds.get(indName); if (!paneId) return; const newH = Math.max(70, Math.min(300, Math.round(startH + (startY - e.touches[0].clientY)))); if (indName === 'STO') stoPaneHeight = newH; else rsiPaneHeight = newH; localStorage.setItem(storageKey, String(newH)); chart.setPaneOptions({ id: paneId, height: newH }); e.preventDefault(); }, { passive: false });
       el.addEventListener('touchend', () => { dragging = false; });
     }
     bindPaneResizeHandle('stoResizeHandle', 'STO', 'sto_pane_h');
@@ -735,7 +751,7 @@
       document.getElementById('page-settings').classList.toggle('active', tab === 'settings');
       document.querySelectorAll('.bnav-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('nav-' + tab).classList.add('active');
-      if (tab === 'chart') setTimeout(() => chart.resize(), 60);
+      if (tab === 'chart') setTimeout(() => { chart.resize(); applySavedPaneHeights(); }, 60);
       if (tab === 'quotes') renderWatchlist();
     }
 
@@ -882,6 +898,8 @@
           chart.applyNewData(data); lastBar = { ...data[data.length - 1] };
           updateOhlc(lastBar); document.getElementById('livePrice').textContent = lastBar.close.toFixed(currentDigits);
         } else { chart.applyNewData([]); lastBar = null; }
+        applySavedPaneHeights();
+        setTimeout(applySavedPaneHeights, 80);
         syncAlertLinesOnChart(); startPricePolling();
       } catch (e) { setStatus('Load Error', 'error'); startPricePolling(); }
     }
