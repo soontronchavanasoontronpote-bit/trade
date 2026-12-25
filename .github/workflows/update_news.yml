@@ -1,0 +1,23 @@
+name: Update FF News
+on:
+  schedule:
+    - cron: '0 */6 * * *'  # ดึงทุก 6 ชั่วโมง
+  workflow_dispatch:       # กดรันเองได้ทันที
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch ForexFactory JSON
+        run: |
+          curl -fsSL -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
+            "https://nfs.faireconomy.media/ff_calendar_thisweek.json" -o news.json
+      - name: Commit news.json
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add news.json
+          git diff --quiet --staged || git commit -m "update ff news"
+          git push
