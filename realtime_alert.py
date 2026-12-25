@@ -20,6 +20,7 @@ EXNESS_API_HOST = os.environ.get("EXNESS_API_HOST", "https://api.exness.com").rs
 EXNESS_ACCOUNT_ID = os.environ.get("EXNESS_ACCOUNT_ID", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+NEWS_JSON_URL = os.environ.get("NEWS_JSON_URL", "").strip()
 
 EMPTY_BODY_HASH = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
 MAX_CANDLES = 1000
@@ -538,27 +539,23 @@ def exness_ws_loop():
 
 def fetch_ff_usd_red_news(target_currency="USD"):
     now_utc = datetime.now(timezone.utc)
-    urls = [
-        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
-    ]
+    url = NEWS_JSON_URL if NEWS_JSON_URL else "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+    source_name = "github_news_json" if NEWS_JSON_URL else "ff_calendar_thisweek.json"
+
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept": "application/json, text/plain, */*",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Referer": "https://www.forexfactory.com/",
     }
     collected = []
     seen_times = set()
     logs = []
 
-    for url in urls:
-        try:
-            r = requests.get(url, headers=headers, timeout=15)
-            logs.append(f"{url.split('/')[-1]} -> status={r.status_code}")
-            if r.status_code != 200:
-                continue
+    try:
+        r = requests.get(url, headers=headers, timeout=15)
+        logs.append(f"{source_name} -> status={r.status_code}")
+        if r.status_code == 200:
             events = r.json() or []
-            logs.append(f"{url.split('/')[-1]} -> events={len(events)}")
+            logs.append(f"{source_name} -> events={len(events)}")
             for ev in events:
                 country = (ev.get("country") or "").strip().upper()
                 impact = (ev.get("impact") or "").strip()
@@ -584,8 +581,8 @@ def fetch_ff_usd_red_news(target_currency="USD"):
                         })
                 except Exception as e:
                     logs.append(f"parse_err: {e}")
-        except Exception as e:
-            logs.append(f"{url.split('/')[-1]} -> ERR: {e}")
+    except Exception as e:
+        logs.append(f"{source_name} -> ERR: {e}")
 
     _news_debug["logs"] = logs
     collected.sort(key=lambda item: item["_ts"])
@@ -595,8 +592,8 @@ def news_alert_loop():
     while True:
         try:
             now_ts = time.time()
-            # ดึงไม่เกิน 1 ครั้งต่อ 1 ชั่วโมง เพื่อป้องกันโดน Rate Limit 429
-            if now_ts - _news_cache["ts"] > 3600:
+            cache_ttl = 900 if NEWS_JSON_URL else 3600
+            if now_ts - _news_cache["ts"] > cache_ttl:
                 _news_cache["data"] = fetch_ff_usd_red_news("USD")
                 _news_cache["ts"] = now_ts
 
@@ -658,7 +655,6 @@ def manage_watchlist():
                 clean.append(su)
         watchlist_symbols = clean[:MAX_WATCHLIST] if clean else ["XAUUSD"]
 
-        # เคลียร์ RAM ของคู่เงินที่ถูกเอาออกจาก Watchlist
         for old_sym in list(candle_store.keys()):
             if old_sym not in watchlist_symbols:
                 candle_store.pop(old_sym, None)
@@ -685,7 +681,52 @@ def get_prices():
 @app.route("/news")
 def get_red_news():
     now = time.time()
-    if request.args.get("refresh") == "1" or now - _news_cache["ts"] > 3600:
+    cache_ttl = 900 if NEWS_JSON_URL else 3600
+    if request.args.get("refresh") == "1" or now - _news_cache["ts"] > cache_ttl:
         _news_cache["data"] = fetch_ff_usd_red_news("USD")
         _news_cache["ts"] = now
-    return jsonify({"news": _news_cache
+    return jsonify({"news": _news_cache["data"], "debug": _news_debug["logs"]})
+
+@app.route("/test-telegram")
+def test_telegram():
+    send_telegram("Test from Render server!")
+    return jsonify({"ok": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)})
+
+@app.route("/candles")
+def get_candles():
+    sym = request.args.get("symbol", "XAUUSD").strip().upper()
+    tf = request.args.get("tf", "5min")
+    arr = candle_store.get(sym, {}).get(tf, [])
+    if len(arr) < 50:
+        hist = fetch_exness_history(sym, tf, count=MAX_CANDLES)
+        if hist:
+            merged = {c["timestamp"]: c for c in hist}
+            for live_c in arr:
+                merged[live_c["timestamp"]] = live_c
+            arr = sorted(merged.values(), key=lambda x: x["timestamp"])[-MAX_CANDLES:]
+            candle_store.setdefault(sym, {})[tf] = arr
+    return jsonify({"symbol": sym, "tf": tf, "digits": guess_digits(sym), "candles": arr})
+
+@app.route("/alerts", methods=["GET", "POST"])
+def manage_alerts():
+    sym = request.args.get("symbol", "XAUUSD").strip().upper()
+    if request.method == "POST":
+        data = request.get_json(silent=True)
+        if isinstance(data, list):
+            alerts_map[sym] = data
+        return jsonify({"ok": True, "symbol": sym, "count": len(alerts_map.get(sym, []))})
+    return jsonify(alerts_map.get(sym, []))
+
+@app.route("/indicator-alerts", methods=["GET", "POST"])
+def manage_indicator_alerts():
+    sym = request.args.get("symbol", "XAUUSD").strip().upper()
+    if request.method == "POST":
+        data = request.get_json(silent=True)
+        if isinstance(data, dict):
+            indicator_alerts_map[sym] = data
+        return jsonify({"ok": True, "symbol": sym, "config": indicator_alerts_map.get(sym, {})})
+    return jsonify(indicator_alerts_map.get(sym, {}))
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
