@@ -540,7 +540,6 @@ def fetch_ff_usd_red_news(target_currency="USD"):
     now_utc = datetime.now(timezone.utc)
     urls = [
         "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
-        "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
     ]
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -596,7 +595,8 @@ def news_alert_loop():
     while True:
         try:
             now_ts = time.time()
-            if now_ts - _news_cache["ts"] > 900 or not _news_cache["data"]:
+            # ดึงไม่เกิน 1 ครั้งต่อ 1 ชั่วโมง เพื่อป้องกันโดน Rate Limit 429
+            if now_ts - _news_cache["ts"] > 3600:
                 _news_cache["data"] = fetch_ff_usd_red_news("USD")
                 _news_cache["ts"] = now_ts
 
@@ -685,51 +685,7 @@ def get_prices():
 @app.route("/news")
 def get_red_news():
     now = time.time()
-    if request.args.get("refresh") == "1" or now - _news_cache["ts"] > 900 or not _news_cache["data"]:
+    if request.args.get("refresh") == "1" or now - _news_cache["ts"] > 3600:
         _news_cache["data"] = fetch_ff_usd_red_news("USD")
         _news_cache["ts"] = now
-    return jsonify({"news": _news_cache["data"], "debug": _news_debug["logs"]})
-
-@app.route("/test-telegram")
-def test_telegram():
-    send_telegram("Test from Render server!")
-    return jsonify({"ok": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)})
-
-@app.route("/candles")
-def get_candles():
-    sym = request.args.get("symbol", "XAUUSD").strip().upper()
-    tf = request.args.get("tf", "5min")
-    arr = candle_store.get(sym, {}).get(tf, [])
-    if len(arr) < 50:
-        hist = fetch_exness_history(sym, tf, count=MAX_CANDLES)
-        if hist:
-            merged = {c["timestamp"]: c for c in hist}
-            for live_c in arr:
-                merged[live_c["timestamp"]] = live_c
-            arr = sorted(merged.values(), key=lambda x: x["timestamp"])[-MAX_CANDLES:]
-            candle_store.setdefault(sym, {})[tf] = arr
-    return jsonify({"symbol": sym, "tf": tf, "digits": guess_digits(sym), "candles": arr})
-
-@app.route("/alerts", methods=["GET", "POST"])
-def manage_alerts():
-    sym = request.args.get("symbol", "XAUUSD").strip().upper()
-    if request.method == "POST":
-        data = request.get_json(silent=True)
-        if isinstance(data, list):
-            alerts_map[sym] = data
-        return jsonify({"ok": True, "symbol": sym, "count": len(alerts_map.get(sym, []))})
-    return jsonify(alerts_map.get(sym, []))
-
-@app.route("/indicator-alerts", methods=["GET", "POST"])
-def manage_indicator_alerts():
-    sym = request.args.get("symbol", "XAUUSD").strip().upper()
-    if request.method == "POST":
-        data = request.get_json(silent=True)
-        if isinstance(data, dict):
-            indicator_alerts_map[sym] = data
-        return jsonify({"ok": True, "symbol": sym, "config": indicator_alerts_map.get(sym, {})})
-    return jsonify(indicator_alerts_map.get(sym, {}))
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+    return jsonify({"news": _news_cache
