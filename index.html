@@ -83,6 +83,7 @@
       width: 68px; height: 16px; z-index: 28; touch-action: none; cursor: ns-resize; align-items: center; justify-content: center;
     }
     .pane-resize-handle::after { content: ""; width: 38px; height: 4px; border-radius: 3px; background: rgba(158,166,181,0.55); border: 1px solid rgba(255,255,255,0.15); }
+    .pane-resize-handle.dragging::after { background: #2f80ed; width: 48px; }
     .pane-lock-btn {
       display: none; position: absolute; right: 54px; transform: translateY(4px); z-index: 29;
       background: rgba(20,24,31,0.85); border: 1px solid #303744; color: #d0d4dc;
@@ -97,7 +98,8 @@
     }
     .ch-row { display: flex; justify-content: space-between; gap: 10px; }
     .ch-val { font-weight: 700; font-variant-numeric: tabular-nums; }
-    #yAxisDragZone { position: absolute; top: 0; right: 0; width: 72px; height: 60%; z-index: 25; touch-action: none; cursor: ns-resize; }
+    #yAxisDragZone { position: absolute; top: 0; right: 0; width: 72px; height: 60%; z-index: 25; touch-action: none; cursor: ns-resize; background: transparent; }
+    #yAxisDragZone.dragging { background: rgba(47, 128, 237, 0.12); border-left: 1px dashed #2f80ed; }
 
     .mt5-overlay-info { position: absolute; top: 6px; left: 8px; z-index: 5; pointer-events: none; font-size: 11px; line-height: 1.35; color: #8f96a3; text-shadow: 0 1px 2px #000; }
     .mt5-sym-title { font-size: 13px; font-weight: 700; color: #e6e9ef; display: flex; align-items: center; gap: 2px; }
@@ -238,7 +240,7 @@
       <div class="ch-row"><span>Signal:</span><span class="ch-val" id="chStoD">--</span></div>
       <div class="ch-row"><span>RSI(14):</span><span class="ch-val" id="chRsi">--</span></div>
     </div>
-    <div id="yAxisDragZone"></div>
+    <div id="yAxisDragZone" title="ลากขึ้น-ลงเพื่อย่อ/ขยายกราฟ • แตะ 2 ครั้งเพื่อรีเซ็ต"></div>
     <div id="chart"></div>
   </div>
 
@@ -710,9 +712,10 @@
     function bindPaneResizeHandle(handleId, indName, storageKey) {
       const el = document.getElementById(handleId); if (!el) return;
       let dragging = false, startY = 0, startH = 95;
-      el.addEventListener('touchstart', (e) => { if ((indName === 'STO' && stoPaneLocked) || (indName === 'RSI' && rsiPaneLocked)) return; dragging = true; startY = e.touches[0].clientY; startH = indName === 'STO' ? stoPaneHeight : rsiPaneHeight; e.preventDefault(); }, { passive: false });
+      el.addEventListener('touchstart', (e) => { if ((indName === 'STO' && stoPaneLocked) || (indName === 'RSI' && rsiPaneLocked)) return; dragging = true; startY = e.touches[0].clientY; startH = indName === 'STO' ? stoPaneHeight : rsiPaneHeight; el.classList.add('dragging'); e.preventDefault(); }, { passive: false });
       el.addEventListener('touchmove', (e) => { if (!dragging) return; const paneId = activeSubInds.get(indName); if (!paneId) return; const newH = Math.max(70, Math.min(300, Math.round(startH + (startY - e.touches[0].clientY)))); if (indName === 'STO') stoPaneHeight = newH; else rsiPaneHeight = newH; localStorage.setItem(storageKey, String(newH)); chart.setPaneOptions({ id: paneId, height: newH }); e.preventDefault(); }, { passive: false });
-      el.addEventListener('touchend', () => { dragging = false; });
+      el.addEventListener('touchend', () => { dragging = false; el.classList.remove('dragging'); });
+      el.addEventListener('touchcancel', () => { dragging = false; el.classList.remove('dragging'); });
     }
     bindPaneResizeHandle('stoResizeHandle', 'STO', 'sto_pane_h');
     bindPaneResizeHandle('rsiResizeHandle', 'RSI', 'rsi_pane_h');
@@ -731,6 +734,59 @@
     let gapTop = 0.2, gapBottom = 0.1;
     function applyGap() { chart.setPaneOptions({ id: 'candle_pane', gap: { top: gapTop, bottom: gapBottom } }); }
     function resetYAxisScale() { gapTop = 0.2; gapBottom = 0.1; applyGap(); }
+
+    let isDraggingY = false, dragStartY = 0, startGapTop = 0.2, startGapBottom = 0.1, lastTapTime = 0;
+    const dragZone = document.getElementById('yAxisDragZone');
+    dragZone.addEventListener('touchstart', (e) => {
+      if (isChartLocked()) return; hideCrosshairBox(); if (e.touches.length !== 1) return;
+      const now = Date.now(); if (now - lastTapTime < 300) { resetYAxisScale(); lastTapTime = 0; e.preventDefault(); return; }
+      lastTapTime = now; isDraggingY = true; dragStartY = e.touches[0].clientY; startGapTop = gapTop; startGapBottom = gapBottom;
+      dragZone.classList.add('dragging'); e.preventDefault();
+    }, { passive: false });
+    dragZone.addEventListener('touchmove', (e) => {
+      if (!isDraggingY || isChartLocked() || e.touches.length !== 1) return;
+      const deltaGap = (e.touches[0].clientY - dragStartY) * 0.004;
+      gapTop = Math.min(0.499, startGapTop + deltaGap);
+      gapBottom = Math.min(0.499, startGapBottom + deltaGap);
+      applyGap(); e.preventDefault();
+    }, { passive: false });
+    dragZone.addEventListener('touchend', () => { isDraggingY = false; dragZone.classList.remove('dragging'); });
+    dragZone.addEventListener('touchcancel', () => { isDraggingY = false; dragZone.classList.remove('dragging'); });
+
+    let longPressTimer = null, touchStartX = 0, touchStartY = 0, touchStartTime = 0, touchMoved = false, longPressTriggered = false;
+    let isPanningY = false, panStartY = 0, panStartTop = 0.2, panStartBottom = 0.1;
+    const chartEl = document.getElementById('chart');
+
+    chartEl.addEventListener('touchstart', (e) => {
+      if (isDrawingActive || e.touches.length !== 1) { clearTimeout(longPressTimer); return; }
+      const t = e.touches[0]; touchStartX = t.clientX; touchStartY = t.clientY; touchStartTime = Date.now();
+      touchMoved = false; longPressTriggered = false; if (isModalOpen) return;
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        if (!touchMoved && !isDrawingActive && !isModalOpen) {
+          longPressTriggered = true; isCrosshairActive = true; setCrosshairVisible(true); syncChartLock();
+          if (navigator.vibrate) navigator.vibrate(25);
+        }
+      }, 400);
+      if (!isChartLocked()) { isPanningY = true; panStartY = t.clientY; panStartTop = gapTop; panStartBottom = gapBottom; }
+    }, { passive: true });
+    chartEl.addEventListener('touchmove', (e) => {
+      if (isDrawingActive || isChartLocked() || e.touches.length !== 1) { clearTimeout(longPressTimer); return; }
+      const t = e.touches[0]; if (Math.abs(t.clientX - touchStartX) > 8 || Math.abs(t.clientY - touchStartY) > 8) { touchMoved = true; if (!longPressTriggered) clearTimeout(longPressTimer); }
+      if (!isPanningY || isDraggingY) return;
+      const deltaY = t.clientY - panStartY; if (Math.abs(deltaY) < 8) return;
+      const shift = deltaY * 0.002;
+      gapTop = panStartTop + shift;
+      gapBottom = panStartBottom - shift;
+      applyGap();
+    }, { passive: true });
+    chartEl.addEventListener('touchend', () => {
+      clearTimeout(longPressTimer); isPanningY = false; if (isDrawingActive) return;
+      if (longPressTriggered || isCrosshairEnabled) { setCrosshairVisible(false); return; }
+      if (!touchMoved && (Date.now() - touchStartTime) < 350 && !isModalOpen && !isManualLocked) openRadialMenu();
+    });
+    chartEl.addEventListener('touchcancel', () => { clearTimeout(longPressTimer); isPanningY = false; setCrosshairVisible(false); });
+    chartEl.addEventListener('mouseleave', () => setCrosshairVisible(false));
 
     activeSubInds.set('STO', chart.createIndicator({ name: 'STO', calcParams: getIndParams('STO') || [9, 3, 3] }, false, { height: stoPaneHeight, minHeight: 24, dragEnabled: !stoPaneLocked }));
     activeSubInds.set('RSI', chart.createIndicator({ name: 'RSI', calcParams: getIndParams('RSI') || [14] }, false, { height: rsiPaneHeight, minHeight: 24, dragEnabled: !rsiPaneLocked }));
