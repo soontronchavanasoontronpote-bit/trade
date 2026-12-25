@@ -469,52 +469,56 @@ def exness_ws_loop():
         time.sleep(wait_sec)
 
 def fetch_ff_usd_red_news(target_currency="USD"):
-    """ดึงข่าวกล่องแดง (High Impact) เฉพาะสกุลเงิน USD จาก ForexFactory JSON"""
+    """ดึงข่าวกล่องแดง (High Impact) เฉพาะสกุลเงิน USD จาก ForexFactory JSON (ทั้งสัปดาห์นี้และสัปดาห์หน้า)"""
     now_utc = datetime.now(timezone.utc)
-    url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+    urls = [
+        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+        "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
+    ]
     headers = {"User-Agent": "Mozilla/5.0"}
 
     collected = []
     seen_times = set()
 
-    try:
-        r = requests.get(url, headers=headers, timeout=15)
-        if r.status_code != 200:
-            print(f"[FF NEWS ERR] status={r.status_code} body={r.text[:200]}", flush=True)
-            return []
-
-        events = r.json() or []
-        for ev in events:
-            country = (ev.get("country") or "").strip().upper()
-            impact = (ev.get("impact") or "").strip()
-            title = (ev.get("title") or "High Impact News").strip()
-            date_str = ev.get("date")
-
-            if country != target_currency.upper() or impact != "High":
-                continue
-            if not date_str:
+    for url in urls:
+        try:
+            r = requests.get(url, headers=headers, timeout=15)
+            if r.status_code != 200:
+                print(f"[FF NEWS ERR] {url} status={r.status_code}", flush=True)
                 continue
 
-            try:
-                dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
-                dt_utc = dt.astimezone(timezone.utc)
-                if dt_utc > now_utc:
-                    time_key = dt_utc.strftime("%Y-%m-%dT%H:%M")
-                    if time_key in seen_times:
-                        continue
-                    seen_times.add(time_key)
-                    collected.append({
-                        "title": title,
-                        "country": country,
-                        "date": dt_utc.isoformat(),
-                        "_ts": dt_utc.timestamp(),
-                    })
-            except Exception:
-                pass
-    except Exception as e:
-        print(f"[FF NEWS EXC] {e}", flush=True)
+            events = r.json() or []
+            for ev in events:
+                country = (ev.get("country") or "").strip().upper()
+                impact = (ev.get("impact") or "").strip()
+                title = (ev.get("title") or "High Impact News").strip()
+                date_str = ev.get("date")
+
+                if country != target_currency.upper() or impact != "High":
+                    continue
+                if not date_str:
+                    continue
+
+                try:
+                    dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    dt_utc = dt.astimezone(timezone.utc)
+                    if dt_utc > now_utc:
+                        time_key = dt_utc.strftime("%Y-%m-%dT%H:%M")
+                        if time_key in seen_times:
+                            continue
+                        seen_times.add(time_key)
+                        collected.append({
+                            "title": title,
+                            "country": country,
+                            "date": dt_utc.isoformat(),
+                            "_ts": dt_utc.timestamp(),
+                        })
+                except Exception:
+                    pass
+        except Exception as e:
+            print(f"[FF NEWS EXC] {url} {e}", flush=True)
 
     collected.sort(key=lambda item: item["_ts"])
     return [{"title": x["title"], "country": x["country"], "date": x["date"]} for x in collected[:2]]
