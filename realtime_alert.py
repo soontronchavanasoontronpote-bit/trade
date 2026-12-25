@@ -31,11 +31,11 @@ active_ws_ref = None
 ws_lock = threading.Lock()
 
 # เก็บข้อมูลแยกตาม Symbol
-latest_ticks = {}       # { "XAUUSD": {"bid": ..., "ask": ..., "timestamp": ..., "price": ...} }
-candle_store = {}       # { "XAUUSD": { "5min": [...] } }
-alerts_map = {}         # { "XAUUSD": [ ... ] }
-indicator_alerts_map = {} # { "XAUUSD": { "5min": {...} } }
-last_ind_alert_bar_ts = {} # { "XAUUSD_5min_sto": ts }
+latest_ticks = {}           # { "XAUUSD": {"bid": ..., "ask": ..., "timestamp": ..., "price": ...} }
+candle_store = {}           # { "XAUUSD": { "5min": [...] } }
+alerts_map = {}             # { "XAUUSD": [ ... ] }
+indicator_alerts_map = {}   # { "XAUUSD": { "5min": {...} } }
+last_ind_alert_bar_ts = {}  # { "XAUUSD_5min_sto": ts }
 
 ws_status = {
     "state": "starting",
@@ -46,6 +46,7 @@ ws_status = {
 cached_access_point = None
 _instruments_cache = {"data": [], "ts": 0}
 _news_cache = {"data": [], "ts": 0}
+_news_debug = {"logs": []}
 _sent_news_alerts = set()
 
 TF_MS = {
@@ -200,7 +201,6 @@ def fetch_exness_instruments() -> list:
             except Exception as e:
                 print(f"[INSTRUMENTS ERR] {path}: {e}", flush=True)
 
-    # รายชื่อสำรองกรณียังดึงจาก API ไม่ได้
     fallback = [
         "XAUUSD", "BTCUSD", "ETHUSD", "EURUSD", "GBPUSD", "USDJPY",
         "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY", "GBPJPY",
@@ -542,16 +542,24 @@ def fetch_ff_usd_red_news(target_currency="USD"):
         "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
         "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
     ]
-    headers = {"User-Agent": "Mozilla/5.0"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://www.forexfactory.com/",
+    }
     collected = []
     seen_times = set()
+    logs = []
 
     for url in urls:
         try:
             r = requests.get(url, headers=headers, timeout=15)
+            logs.append(f"{url.split('/')[-1]} -> status={r.status_code}")
             if r.status_code != 200:
                 continue
             events = r.json() or []
+            logs.append(f"{url.split('/')[-1]} -> events={len(events)}")
             for ev in events:
                 country = (ev.get("country") or "").strip().upper()
                 impact = (ev.get("impact") or "").strip()
@@ -575,11 +583,12 @@ def fetch_ff_usd_red_news(target_currency="USD"):
                             "date": dt_utc.isoformat(),
                             "_ts": dt_utc.timestamp(),
                         })
-                except Exception:
-                    pass
+                except Exception as e:
+                    logs.append(f"parse_err: {e}")
         except Exception as e:
-            print(f"[FF NEWS EXC] {url} {e}", flush=True)
+            logs.append(f"{url.split('/')[-1]} -> ERR: {e}")
 
+    _news_debug["logs"] = logs
     collected.sort(key=lambda item: item["_ts"])
     return [{"title": x["title"], "country": x["country"], "date": x["date"]} for x in collected[:2]]
 
@@ -676,10 +685,10 @@ def get_prices():
 @app.route("/news")
 def get_red_news():
     now = time.time()
-    if now - _news_cache["ts"] > 900 or not _news_cache["data"]:
+    if request.args.get("refresh") == "1" or now - _news_cache["ts"] > 900 or not _news_cache["data"]:
         _news_cache["data"] = fetch_ff_usd_red_news("USD")
         _news_cache["ts"] = now
-    return jsonify({"news": _news_cache["data"]})
+    return jsonify({"news": _news_cache["data"], "debug": _news_debug["logs"]})
 
 @app.route("/test-telegram")
 def test_telegram():
