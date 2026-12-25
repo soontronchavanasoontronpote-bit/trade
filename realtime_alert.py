@@ -23,8 +23,20 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 EMPTY_BODY_HASH = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
 MAX_CANDLES = 1000
+MAX_WATCHLIST = 5
 
-latest_tick = {"bid": None, "ask": None, "timestamp": 0, "price": None}
+# ค่าเริ่มต้นของ Watchlist (สูงสุด 5 สินทรัพย์)
+watchlist_symbols = ["XAUUSD"]
+active_ws_ref = None
+ws_lock = threading.Lock()
+
+# เก็บข้อมูลแยกตาม Symbol
+latest_ticks = {}       # { "XAUUSD": {"bid": ..., "ask": ..., "timestamp": ..., "price": ...} }
+candle_store = {}       # { "XAUUSD": { "5min": [...] } }
+alerts_map = {}         # { "XAUUSD": [ ... ] }
+indicator_alerts_map = {} # { "XAUUSD": { "5min": {...} } }
+last_ind_alert_bar_ts = {} # { "XAUUSD_5min_sto": ts }
+
 ws_status = {
     "state": "starting",
     "last_error": "",
@@ -32,14 +44,7 @@ ws_status = {
     "discovery_log": [],
 }
 cached_access_point = None
-candle_store = {}
-alerts_list = []
-
-# เก็บสถานะเปิด-ปิด และข้อความแยกของแต่ละ TF
-indicator_alerts_config = {}
-last_ind_alert_bar_ts = {}
-
-# Cache สำหรับข่าวกล่องแดง ForexFactory และกันส่งแจ้งเตือนซ้ำ
+_instruments_cache = {"data": [], "ts": 0}
 _news_cache = {"data": [], "ts": 0}
 _sent_news_alerts = set()
 
@@ -161,7 +166,57 @@ def discover_access_point() -> str:
         ws_status["discovery_log"].append(f"{path} -> ERR: {e}")
     return ""
 
-def fetch_exness_history(tf: str, count: int = MAX_CANDLES) -> list:
+def fetch_exness_instruments() -> list:
+    now = time.time()
+    if _instruments_cache["data"] and (now - _instruments_cache["ts"] < 3600):
+        return _instruments_cache["data"]
+
+    ap_url = discover_access_point()
+    if ap_url:
+        for path in (
+            f"/v1/market-data/accounts/{EXNESS_ACCOUNT_ID}/instruments",
+            f"/v1/trading/accounts/{EXNESS_ACCOUNT_ID}/instruments",
+        ):
+            try:
+                headers = sign_headers("GET", path)
+                r = requests.get(f"{ap_url}{path}", headers=headers, timeout=15)
+                if r.status_code == 200:
+                    j = r.json()
+                    items = j.get("instruments") or j.get("data") or (j if isinstance(j, list) else [])
+                    out = []
+                    for it in items:
+                        if isinstance(it, str):
+                            out.append({"symbol": it.upper(), "digits": guess_digits(it.upper())})
+                        elif isinstance(it, dict):
+                            sym = (it.get("symbol") or it.get("instrument") or it.get("name") or "").upper()
+                            if sym:
+                                digs = it.get("digits") or it.get("precision") or guess_digits(sym)
+                                out.append({"symbol": sym, "digits": int(digs)})
+                    if out:
+                        out.sort(key=lambda x: x["symbol"])
+                        _instruments_cache["data"] = out
+                        _instruments_cache["ts"] = now
+                        return out
+            except Exception as e:
+                print(f"[INSTRUMENTS ERR] {path}: {e}", flush=True)
+
+    # รายชื่อสำรองกรณียังดึงจาก API ไม่ได้
+    fallback = [
+        "XAUUSD", "BTCUSD", "ETHUSD", "EURUSD", "GBPUSD", "USDJPY",
+        "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY", "GBPJPY",
+        "XAGUSD", "US30", "USTEC", "US500", "USOIL", "UKOIL"
+    ]
+    return [{"symbol": s, "digits": guess_digits(s)} for s in fallback]
+
+def guess_digits(symbol: str) -> int:
+    s = symbol.upper()
+    if "JPY" in s:
+        return 3
+    if any(k in s for k in ("XAU", "XAG", "BTC", "ETH", "US30", "USTEC", "US500", "OIL")):
+        return 2
+    return 5
+
+def fetch_exness_history(symbol: str, tf: str, count: int = MAX_CANDLES) -> list:
     ap_url = discover_access_point()
     if not ap_url:
         return []
@@ -171,7 +226,7 @@ def fetch_exness_history(tf: str, count: int = MAX_CANDLES) -> list:
     for try_count in (count, 500, 300):
         path = (
             f"/v1/market-data/accounts/{EXNESS_ACCOUNT_ID}/candles"
-            f"?instrument=XAUUSD&timeframe={exn_tf}&price_type=bid&from={now_iso}&count=-{try_count}"
+            f"?instrument={symbol}&timeframe={exn_tf}&price_type=bid&from={now_iso}&count=-{try_count}"
         )
         try:
             headers = sign_headers("GET", path)
@@ -197,20 +252,16 @@ def fetch_exness_history(tf: str, count: int = MAX_CANDLES) -> list:
                         })
                 parsed.sort(key=lambda x: x["timestamp"])
                 return parsed
-            print(f"History {tf} (count={try_count}) error {r.status_code}: {r.text[:200]}", flush=True)
+            print(f"History {symbol} {tf} (count={try_count}) error {r.status_code}: {r.text[:200]}", flush=True)
             if r.status_code != 400:
                 break
         except Exception as e:
-            print(f"History {tf} exception: {e}", flush=True)
+            print(f"History {symbol} {tf} exception: {e}", flush=True)
             break
     return []
 
 def send_telegram(msg: str):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        print(
-            f"[TELEGRAM SKIP] token_set={bool(TELEGRAM_BOT_TOKEN)} chat_id_set={bool(TELEGRAM_CHAT_ID)}",
-            flush=True,
-        )
         return
     try:
         r = requests.post(
@@ -218,18 +269,20 @@ def send_telegram(msg: str):
             json={"chat_id": TELEGRAM_CHAT_ID, "text": msg},
             timeout=10,
         )
-        print(f"[TELEGRAM] status={r.status_code} resp={r.text[:200]}", flush=True)
+        print(f"[TELEGRAM] status={r.status_code}", flush=True)
     except Exception as e:
         print(f"[TELEGRAM ERROR] {e}", flush=True)
 
-def format_tf_msg(cfg: dict, msg_key: str, default_msg: str, tf_label: str, val: float, price: float) -> str:
+def format_tf_msg(cfg: dict, msg_key: str, default_msg: str, symbol: str, tf_label: str, val: float, price: float) -> str:
     tpl = str(cfg.get(msg_key, "")).strip()
     if not tpl:
         return default_msg
+    digits = guess_digits(symbol)
     return (
-        tpl.replace("{tf}", tf_label)
+        tpl.replace("{symbol}", symbol)
+        .replace("{tf}", tf_label)
         .replace("{val}", f"{val:.2f}")
-        .replace("{price}", f"{price:.2f}")
+        .replace("{price}", f"{price:.{digits}f}")
     )
 
 def calc_stochastic_last(candles: list, k_len: int = 9, k_smooth: int = 3, d_smooth: int = 3):
@@ -286,12 +339,12 @@ def calc_rsi_last(candles: list, period: int = 14):
             rsi_val = 100.0 - (100.0 / (1.0 + rs))
     return rsi_val
 
-def check_closed_candle_indicator_alerts(tf: str, closed_candles: list):
-    cfg = indicator_alerts_config.get(tf)
+def check_closed_candle_indicator_alerts(symbol: str, tf: str, closed_candles: list):
+    cfg = indicator_alerts_map.get(symbol, {}).get(tf)
     if not cfg or not isinstance(cfg, dict) or (not cfg.get("sto") and not cfg.get("rsi")):
         return
     if len(closed_candles) < 30:
-        hist = fetch_exness_history(tf, count=200)
+        hist = fetch_exness_history(symbol, tf, count=200)
         if hist:
             merged = {c["timestamp"]: c for c in hist}
             for c in closed_candles:
@@ -303,53 +356,50 @@ def check_closed_candle_indicator_alerts(tf: str, closed_candles: list):
     closed_ts = closed_candles[-1]["timestamp"]
     tf_label = TF_TO_EXNESS.get(tf, tf)
     close_price = closed_candles[-1]["close"]
+    digits = guess_digits(symbol)
 
     if cfg.get("sto"):
-        key = f"{tf}_sto"
+        key = f"{symbol}_{tf}_sto"
         if last_ind_alert_bar_ts.get(key) != closed_ts:
             k_val, _ = calc_stochastic_last(closed_candles, 9, 3, 3)
             if k_val is not None:
                 if k_val >= 80:
                     last_ind_alert_bar_ts[key] = closed_ts
-                    default_msg = f"🔴 XAUUSD [{tf_label}] STO Overbought!\nปิดแท่ง Stoch(9,3,3): {k_val:.2f} (≥ 80)\nราคาปิด: {close_price:.2f}"
-                    msg = format_tf_msg(cfg, "sto_ob", default_msg, tf_label, k_val, close_price)
-                    print(f"[IND ALERT] {msg}", flush=True)
+                    default_msg = f"🔴 {symbol} [{tf_label}] STO OB\nStoch: {k_val:.2f} | ปิด: {close_price:.{digits}f}"
+                    msg = format_tf_msg(cfg, "sto_ob", default_msg, symbol, tf_label, k_val, close_price)
                     threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
                 elif k_val <= 20:
                     last_ind_alert_bar_ts[key] = closed_ts
-                    default_msg = f"🟢 XAUUSD [{tf_label}] STO Oversold!\nปิดแท่ง Stoch(9,3,3): {k_val:.2f} (≤ 20)\nราคาปิด: {close_price:.2f}"
-                    msg = format_tf_msg(cfg, "sto_os", default_msg, tf_label, k_val, close_price)
-                    print(f"[IND ALERT] {msg}", flush=True)
+                    default_msg = f"🟢 {symbol} [{tf_label}] STO OS\nStoch: {k_val:.2f} | ปิด: {close_price:.{digits}f}"
+                    msg = format_tf_msg(cfg, "sto_os", default_msg, symbol, tf_label, k_val, close_price)
                     threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
 
     if cfg.get("rsi"):
-        key = f"{tf}_rsi"
+        key = f"{symbol}_{tf}_rsi"
         if last_ind_alert_bar_ts.get(key) != closed_ts:
             rsi_val = calc_rsi_last(closed_candles, 14)
             if rsi_val is not None:
                 if rsi_val >= 70:
                     last_ind_alert_bar_ts[key] = closed_ts
-                    default_msg = f"🔴 XAUUSD [{tf_label}] RSI Overbought!\nปิดแท่ง RSI(14): {rsi_val:.2f} (≥ 70)\nราคาปิด: {close_price:.2f}"
-                    msg = format_tf_msg(cfg, "rsi_ob", default_msg, tf_label, rsi_val, close_price)
-                    print(f"[IND ALERT] {msg}", flush=True)
+                    default_msg = f"🔴 {symbol} [{tf_label}] RSI OB\nRSI: {rsi_val:.2f} | ปิด: {close_price:.{digits}f}"
+                    msg = format_tf_msg(cfg, "rsi_ob", default_msg, symbol, tf_label, rsi_val, close_price)
                     threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
                 elif rsi_val <= 30:
                     last_ind_alert_bar_ts[key] = closed_ts
-                    default_msg = f"🟢 XAUUSD [{tf_label}] RSI Oversold!\nปิดแท่ง RSI(14): {rsi_val:.2f} (≤ 30)\nราคาปิด: {close_price:.2f}"
-                    msg = format_tf_msg(cfg, "rsi_os", default_msg, tf_label, rsi_val, close_price)
-                    print(f"[IND ALERT] {msg}", flush=True)
+                    default_msg = f"🟢 {symbol} [{tf_label}] RSI OS\nRSI: {rsi_val:.2f} | ปิด: {close_price:.{digits}f}"
+                    msg = format_tf_msg(cfg, "rsi_os", default_msg, symbol, tf_label, rsi_val, close_price)
                     threading.Thread(target=send_telegram, args=(msg,), daemon=True).start()
 
-def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
-    prev_bid = latest_tick.get("bid")
-    latest_tick["bid"] = bid
-    latest_tick["ask"] = ask
-    latest_tick["price"] = bid
-    latest_tick["timestamp"] = ts_ms
+def update_candles_and_alerts(symbol: str, bid: float, ask: float, ts_ms: int):
+    sym = symbol.upper()
+    prev_tick = latest_ticks.get(sym)
+    prev_bid = prev_tick.get("bid") if prev_tick else None
+    latest_ticks[sym] = {"bid": bid, "ask": ask, "price": bid, "timestamp": ts_ms}
 
+    sym_candles = candle_store.setdefault(sym, {})
     for tf, step in TF_MS.items():
         bucket = (ts_ms // step) * step
-        arr = candle_store.setdefault(tf, [])
+        arr = sym_candles.setdefault(tf, [])
         if arr and arr[-1]["timestamp"] == bucket:
             b = arr[-1]
             b["high"] = max(b["high"], bid)
@@ -365,27 +415,45 @@ def update_candles_and_alerts(bid: float, ask: float, ts_ms: int):
                 closed_snapshot = list(arr[:-1])
                 threading.Thread(
                     target=check_closed_candle_indicator_alerts,
-                    args=(tf, closed_snapshot),
+                    args=(sym, tf, closed_snapshot),
                     daemon=True,
                 ).start()
 
-    for a in alerts_list:
+    digits = guess_digits(sym)
+    for a in alerts_map.get(sym, []):
         if a.get("triggered"):
             continue
         target = float(a.get("price", 0))
         if prev_bid is None:
-            hit = abs(bid - target) <= 0.01
+            hit = abs(bid - target) <= (10 ** -digits)
         else:
             hit = (prev_bid < target <= bid) or (prev_bid > target >= bid) or (bid == target)
 
         if hit:
             a["triggered"] = True
             custom_msg = str(a.get("message", "")).strip()
-            txt = custom_msg if custom_msg else f"XAUUSD (Exness) Alert!\nราคาวิ่งผ่าน {target:.2f}\nราคาล่าสุด (Bid): {bid:.2f}"
-            print(f"[ALERT HIT] cross {target:.2f} (prev={prev_bid}, bid={bid:.2f})", flush=True)
+            txt = custom_msg if custom_msg else f"🔔 {sym} Alert!\nราคาวิ่งผ่าน {target:.{digits}f}\nล่าสุด: {bid:.{digits}f}"
             threading.Thread(target=send_telegram, args=(txt,), daemon=True).start()
 
+def send_ws_subscribe(ws):
+    if not ws:
+        return
+    try:
+        sub_msg = {
+            "id": f"ticks-{int(time.time())}",
+            "subscribe": {
+                "event": "ticks",
+                "instruments": watchlist_symbols[:MAX_WATCHLIST],
+                "send-last-ticks-on-subscribe": True,
+            },
+        }
+        ws.send(json.dumps(sub_msg))
+        print(f"[WS SUB] {watchlist_symbols[:MAX_WATCHLIST]}", flush=True)
+    except Exception as e:
+        print(f"[WS SUB ERR] {e}", flush=True)
+
 def exness_ws_loop():
+    global active_ws_ref
     backoff = 30
     while True:
         if not (EXNESS_API_KEY and EXNESS_API_SECRET and EXNESS_ACCOUNT_ID):
@@ -413,22 +481,18 @@ def exness_ws_loop():
             def on_open(ws):
                 nonlocal backoff
                 backoff = 30
+                with ws_lock:
+                    global active_ws_ref
+                    active_ws_ref = ws
                 ws_status["state"] = "connected"
                 ws_status["last_error"] = ""
-                sub_msg = {
-                    "id": "ticks-xauusd-1",
-                    "subscribe": {
-                        "event": "ticks",
-                        "instruments": ["XAUUSD"],
-                        "send-last-ticks-on-subscribe": True,
-                    },
-                }
-                ws.send(json.dumps(sub_msg))
+                send_ws_subscribe(ws)
 
             def on_message(ws, message):
                 try:
                     data = json.loads(message)
                     tick = data.get("tick") or data.get("data") or data
+                    sym = (tick.get("instrument") or tick.get("symbol") or "XAUUSD").upper()
                     bid = tick.get("bid") or tick.get("b")
                     ask = tick.get("ask") or tick.get("a")
                     ts = tick.get("timestamp") or tick.get("ts")
@@ -436,7 +500,7 @@ def exness_ws_loop():
                         bid_f = float(bid)
                         ask_f = float(ask) if ask is not None else bid_f
                         ts_i = parse_ts_ms(ts)
-                        update_candles_and_alerts(bid_f, ask_f, ts_i)
+                        update_candles_and_alerts(sym, bid_f, ask_f, ts_i)
                 except Exception as e:
                     ws_status["last_error"] = f"parse: {e}"
 
@@ -445,6 +509,10 @@ def exness_ws_loop():
                 ws_status["last_error"] = str(error)
 
             def on_close(ws, code, msg):
+                with ws_lock:
+                    global active_ws_ref
+                    if active_ws_ref is ws:
+                        active_ws_ref = None
                 ws_status["state"] = "closed"
                 if not ws_status["last_error"]:
                     ws_status["last_error"] = f"closed ({code}): {msg}"
@@ -469,14 +537,12 @@ def exness_ws_loop():
         time.sleep(wait_sec)
 
 def fetch_ff_usd_red_news(target_currency="USD"):
-    """ดึงข่าวกล่องแดง (High Impact) เฉพาะสกุลเงิน USD จาก ForexFactory JSON (ทั้งสัปดาห์นี้และสัปดาห์หน้า)"""
     now_utc = datetime.now(timezone.utc)
     urls = [
         "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
         "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
     ]
     headers = {"User-Agent": "Mozilla/5.0"}
-
     collected = []
     seen_times = set()
 
@@ -484,21 +550,15 @@ def fetch_ff_usd_red_news(target_currency="USD"):
         try:
             r = requests.get(url, headers=headers, timeout=15)
             if r.status_code != 200:
-                print(f"[FF NEWS ERR] {url} status={r.status_code}", flush=True)
                 continue
-
             events = r.json() or []
             for ev in events:
                 country = (ev.get("country") or "").strip().upper()
                 impact = (ev.get("impact") or "").strip()
                 title = (ev.get("title") or "High Impact News").strip()
                 date_str = ev.get("date")
-
-                if country != target_currency.upper() or impact != "High":
+                if country != target_currency.upper() or impact != "High" or not date_str:
                     continue
-                if not date_str:
-                    continue
-
                 try:
                     dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
                     if dt.tzinfo is None:
@@ -524,7 +584,6 @@ def fetch_ff_usd_red_news(target_currency="USD"):
     return [{"title": x["title"], "country": x["country"], "date": x["date"]} for x in collected[:2]]
 
 def news_alert_loop():
-    """เช็กข่าวกล่องแดง USD ทุก 30 วินาที ถ้าเหลือ <= 15 นาที ให้ส่งเข้า Telegram"""
     while True:
         try:
             now_ts = time.time()
@@ -542,99 +601,125 @@ def news_alert_loop():
                 key = f"{country}_{title}_{dt_str}"
                 if key in _sent_news_alerts:
                     continue
-
                 dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
                 diff_sec = (dt.astimezone(timezone.utc) - now_utc).total_seconds()
-
                 if 0 < diff_sec <= 900:
                     _sent_news_alerts.add(key)
                     mins_left = max(1, int(round(diff_sec / 60)))
                     dt_th = dt.astimezone(timezone(timedelta(hours=7))).strftime("%d/%m %H:%M")
                     msg = f"🟢 แจ้งเตือนข่าวกล่องแดง ({country})!\nข่าว: {title}\nเวลาออก: {dt_th} (อีก ~{mins_left} นาที)"
-                    print(f"[NEWS ALERT] {msg}", flush=True)
                     send_telegram(msg)
         except Exception as e:
             print(f"[NEWS LOOP ERR] {e}", flush=True)
         time.sleep(30)
 
-print(
-    f"[STARTUP] telegram_token_set={bool(TELEGRAM_BOT_TOKEN)} telegram_chat_id_set={bool(TELEGRAM_CHAT_ID)}",
-    flush=True,
-)
 threading.Thread(target=exness_ws_loop, daemon=True).start()
 threading.Thread(target=news_alert_loop, daemon=True).start()
 
 @app.route("/")
 def health():
-    return jsonify({"status": "ok", "source": "exness", "latest_tick": latest_tick, "ws_status": ws_status})
+    return jsonify({
+        "status": "ok",
+        "source": "exness",
+        "watchlist": watchlist_symbols,
+        "latest_ticks": latest_ticks,
+        "ws_status": ws_status
+    })
+
+@app.route("/instruments")
+def get_instruments():
+    q = request.args.get("q", "").strip().upper()
+    items = fetch_exness_instruments()
+    if q:
+        items = [x for x in items if q in x["symbol"]]
+    return jsonify({"instruments": items[:50]})
+
+@app.route("/watchlist", methods=["GET", "POST"])
+def manage_watchlist():
+    global watchlist_symbols
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        syms = data.get("symbols") or []
+        clean = []
+        for s in syms:
+            su = str(s).strip().upper()
+            if su and su not in clean:
+                clean.append(su)
+        watchlist_symbols = clean[:MAX_WATCHLIST] if clean else ["XAUUSD"]
+
+        # เคลียร์ RAM ของคู่เงินที่ถูกเอาออกจาก Watchlist
+        for old_sym in list(candle_store.keys()):
+            if old_sym not in watchlist_symbols:
+                candle_store.pop(old_sym, None)
+                latest_ticks.pop(old_sym, None)
+
+        with ws_lock:
+            ws = active_ws_ref
+        if ws:
+            threading.Thread(target=send_ws_subscribe, args=(ws,), daemon=True).start()
+
+        return jsonify({"ok": True, "watchlist": watchlist_symbols})
+    return jsonify({"watchlist": watchlist_symbols})
 
 @app.route("/price")
 def get_price():
-    return jsonify({**latest_tick, "ws_status": ws_status})
+    sym = request.args.get("symbol", "XAUUSD").strip().upper()
+    tick = latest_ticks.get(sym, {"bid": None, "ask": None, "timestamp": 0, "price": None})
+    return jsonify({**tick, "symbol": sym, "digits": guess_digits(sym), "ws_status": ws_status})
+
+@app.route("/prices")
+def get_prices():
+    return jsonify({"ticks": latest_ticks, "ws_status": ws_status})
 
 @app.route("/news")
 def get_red_news():
     now = time.time()
     if now - _news_cache["ts"] > 900 or not _news_cache["data"]:
-        try:
-            _news_cache["data"] = fetch_ff_usd_red_news("USD")
-            _news_cache["ts"] = now
-        except Exception as e:
-            return jsonify({"error": str(e), "news": _news_cache["data"]})
-
+        _news_cache["data"] = fetch_ff_usd_red_news("USD")
+        _news_cache["ts"] = now
     return jsonify({"news": _news_cache["data"]})
 
 @app.route("/test-telegram")
 def test_telegram():
     send_telegram("Test from Render server!")
-    return jsonify({
-        "ok": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
-        "token_set": bool(TELEGRAM_BOT_TOKEN),
-        "chat_id_set": bool(TELEGRAM_CHAT_ID),
-    })
+    return jsonify({"ok": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)})
 
 @app.route("/candles")
 def get_candles():
+    sym = request.args.get("symbol", "XAUUSD").strip().upper()
     tf = request.args.get("tf", "5min")
-    arr = candle_store.get(tf, [])
+    arr = candle_store.get(sym, {}).get(tf, [])
     if len(arr) < 50:
-        hist = fetch_exness_history(tf, count=MAX_CANDLES)
+        hist = fetch_exness_history(sym, tf, count=MAX_CANDLES)
         if hist:
             merged = {c["timestamp"]: c for c in hist}
             for live_c in arr:
                 merged[live_c["timestamp"]] = live_c
             arr = sorted(merged.values(), key=lambda x: x["timestamp"])[-MAX_CANDLES:]
-            candle_store[tf] = arr
-    return jsonify({"tf": tf, "candles": arr})
+            candle_store.setdefault(sym, {})[tf] = arr
+    return jsonify({"symbol": sym, "tf": tf, "digits": guess_digits(sym), "candles": arr})
 
 @app.route("/alerts", methods=["GET", "POST"])
 def manage_alerts():
-    global alerts_list
+    sym = request.args.get("symbol", "XAUUSD").strip().upper()
     if request.method == "POST":
         data = request.get_json(silent=True)
         if isinstance(data, list):
-            alerts_list = data
-            active_cnt = sum(1 for a in alerts_list if not a.get("triggered"))
-            print(f"[ALERTS SYNC] total={len(alerts_list)} active={active_cnt}", flush=True)
-        return jsonify({"ok": True, "count": len(alerts_list)})
-    return jsonify(alerts_list)
+            alerts_map[sym] = data
+        return jsonify({"ok": True, "symbol": sym, "count": len(alerts_map.get(sym, []))})
+    return jsonify(alerts_map.get(sym, []))
 
 @app.route("/indicator-alerts", methods=["GET", "POST"])
 def manage_indicator_alerts():
-    global indicator_alerts_config
+    sym = request.args.get("symbol", "XAUUSD").strip().upper()
     if request.method == "POST":
         data = request.get_json(silent=True)
         if isinstance(data, dict):
-            indicator_alerts_config = data
-            enabled_summary = [
-                f"{TF_TO_EXNESS.get(k, k)}:{'STO' if v.get('sto') else ''}{'/RSI' if v.get('rsi') else ''}"
-                for k, v in indicator_alerts_config.items() if isinstance(v, dict) and (v.get("sto") or v.get("rsi"))
-            ]
-            print(f"[IND ALERTS SYNC] {enabled_summary}", flush=True)
-        return jsonify({"ok": True, "config": indicator_alerts_config})
-    return jsonify(indicator_alerts_config)
+            indicator_alerts_map[sym] = data
+        return jsonify({"ok": True, "symbol": sym, "config": indicator_alerts_map.get(sym, {})})
+    return jsonify(indicator_alerts_map.get(sym, {}))
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
