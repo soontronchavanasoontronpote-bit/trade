@@ -288,8 +288,7 @@
     <div class="card">
       <div class="card-title">รายการ Alert ราคา (<span id="alertListSymLabel">XAUUSD</span>)</div>
       <div id="alertList"></div>
-      <button class="mt5-btn ghost" onclick="resetAllTriggeredAlerts()" style="margin-top:8px; margin-bottom:6px;">↻ รีเซ็ต Alert ที่เตือนแล้วทั้งหมด</button>
-      <button class="mt5-btn danger" onclick="clearAllAlerts()">ลบ Alert ของคู่นี้ทั้งหมด</button>
+      <button class="mt5-btn danger" onclick="clearAllAlerts()" style="margin-top:8px;">ลบ Alert ของคู่นี้ทั้งหมด</button>
     </div>
 
     <div class="card">
@@ -943,17 +942,6 @@
       saveAlerts();
       drawAlertLine(a);
     }
-    function resetAllTriggeredAlerts() {
-      let changed = false;
-      alerts.forEach(a => {
-        if (a.triggered) {
-          a.triggered = false;
-          drawAlertLine(a);
-          changed = true;
-        }
-      });
-      if (changed) saveAlerts();
-    }
     function removeAlert(id) { alerts = alerts.filter(a => a.id !== id); chart.removeOverlay({ id }); saveAlerts(); }
     function clearAllAlerts() { alerts.forEach(a => chart.removeOverlay({ id: a.id })); alerts = []; saveAlerts(); }
     function renderAlerts() {
@@ -965,7 +953,7 @@
             <div>${a.triggered ? '🔴' : '🟢'} ↔ <b>${Number(a.price).toFixed(currentDigits)}</b> ${a.triggered ? '(เตือนแล้ว)' : ''}</div>
             ${a.message ? `<div class="alert-msg">💬 ${escapeHtml(a.message)}</div>` : ''}
           </div><div class="alert-actions">
-            ${a.triggered ? `<button class="gear" style="color:#00c805; font-size:17px;" title="รีเซ็ตให้แจ้งเตือนอีกครั้ง" onclick="resetAlert('${a.id}')">↻</button>` : ''}
+            <button class="gear" style="color:${a.triggered ? '#00c805' : '#6c7380'}; font-size:17px;" title="รีเซ็ตให้แจ้งเตือนอีกครั้ง" onclick="resetAlert('${a.id}')">↻</button>
             <button class="gear" style="color:#60a5fa;" onclick="openEditAlert('${a.id}')">✏️</button>
             <button class="gear" style="color:#ff3b30;" onclick="removeAlert('${a.id}')">✕</button>
           </div></div>`).join('');
