@@ -809,6 +809,7 @@
       document.getElementById('nav-' + tab).classList.add('active');
       if (tab === 'chart') setTimeout(() => { chart.resize(); applySavedPaneHeights(); }, 60);
       if (tab === 'quotes') renderWatchlist();
+      if (tab === 'alerts') syncAlertsFromServer(currentSymbol);
     }
 
     function updateMagnetUI() { document.getElementById('magnetBtn').classList.toggle('active', magnetMode === 'strong_magnet'); }
@@ -890,6 +891,31 @@
         else setAlertDot('error');
       } catch (e) { setAlertDot('error'); }
     }
+
+    // ดึงสถานะ triggered จากเซิร์ฟเวอร์ Render กลับมาอัปเดตหน้าเว็บเป็นจุดสีแดง
+    async function syncAlertsFromServer(sym = currentSymbol) {
+      try {
+        const r = await fetch(`${getRenderUrl()}/alerts?symbol=${encodeURIComponent(sym)}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const serverAlerts = await r.json();
+        if (!Array.isArray(serverAlerts) || serverAlerts.length === 0) return;
+
+        let changed = false;
+        alerts.forEach(local => {
+          const match = serverAlerts.find(s => (s.id && local.id && s.id === local.id) || Number(s.price) === Number(local.price));
+          if (match && match.triggered && !local.triggered) {
+            local.triggered = true;
+            chart.removeOverlay({ id: local.id });
+            changed = true;
+          }
+        });
+        if (changed) {
+          localStorage.setItem(alertsStorageKey(sym), JSON.stringify(alerts));
+          renderAlerts();
+        }
+      } catch (e) {}
+    }
+
     function saveAlerts() { localStorage.setItem(alertsStorageKey(currentSymbol), JSON.stringify(alerts)); renderAlerts(); syncAlertsToRender(currentSymbol); }
     function addAlert() {
       const priceVal = parseFloat(document.getElementById('alertPrice').value);
@@ -971,7 +997,26 @@
         if (!d || d.bid === null || d.bid === undefined) { setStatus(`Exness: ${j.ws_status && j.ws_status.state ? j.ws_status.state : 'waiting'}`, 'error'); return; }
         const bid = parseFloat(d.bid), prev = lastBidPrice !== null ? lastBidPrice : bid, up = bid >= prev;
         const pe = document.getElementById('livePrice'); pe.textContent = bid.toFixed(currentDigits); pe.style.color = up ? '#00c805' : '#ff3b30';
-        setStatus('Exness • Live', 'online'); lastBidPrice = bid;
+        setStatus('Exness • Live', 'online');
+
+        // ตรวจจับการวิ่งผ่านราคา Alert ฝั่งหน้าเว็บด้วยเพื่อให้เปลี่ยนจุดแดงทันที
+        if (lastBidPrice !== null) {
+          let localChanged = false;
+          alerts.forEach(a => {
+            if (a.triggered) return;
+            const target = Number(a.price);
+            if ((prev < target && bid >= target) || (prev > target && bid <= target) || bid === target) {
+              a.triggered = true;
+              chart.removeOverlay({ id: a.id });
+              localChanged = true;
+            }
+          });
+          if (localChanged) {
+            localStorage.setItem(alertsStorageKey(currentSymbol), JSON.stringify(alerts));
+            renderAlerts();
+          }
+        }
+        lastBidPrice = bid;
 
         const ms = tfToMs(currentTF), ts = d.timestamp ? Number(d.timestamp) : Date.now(), bucket = Math.floor(ts / ms) * ms;
         if (!lastBar) { lastBar = { timestamp: bucket, open: bid, high: bid, low: bid, close: bid, volume: 1 }; chart.applyNewData([lastBar]); }
@@ -1008,12 +1053,14 @@
     loadSymbolConfigs(currentSymbol);
     renderWatchlist();
     syncWatchlistToRender();
+    syncAlertsFromServer(currentSymbol);
     syncAlertsToRender(currentSymbol);
     syncIndAlertsToRender(currentSymbol);
     loadHistory(currentSymbol, currentTF);
     loadNextRedNews();
     setInterval(renderRedNews, 10000);
     setInterval(loadNextRedNews, 15 * 60 * 1000);
+    setInterval(() => syncAlertsFromServer(currentSymbol), 5000);
   </script>
 </body>
 </html>
